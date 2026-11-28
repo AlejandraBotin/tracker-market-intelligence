@@ -117,7 +117,8 @@ def irr(capex: float, annual: float, years: int) -> float:
 
 def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premium: float = 1.5,
                       wacc: float = 7.0, life: int = 30, price_shift: float = 0.0,
-                      gain_realised: float = 85.0) -> pd.DataFrame:
+                      gain_realised: float = 85.0, gain_factor: float = 1.0,
+                      capex_by_market: dict | None = None) -> pd.DataFrame:
     """Value of choosing a tracker over fixed-tilt, per MWp, for every market.
 
     capex_premium: extra capex of the tracker in USD/Wp
@@ -126,12 +127,15 @@ def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premi
     price_shift:   % shift applied to the whole price curve (scenario)
     gain_realised: % of the simulated (ideal) tracker energy gain that a real plant achieves,
                    to account for backtracking, row shading and availability
+    gain_factor:   energy of this tracker design relative to the 1P single-row baseline
+    capex_by_market: optional USD/Wp premium per market (overrides `capex_premium`)
     Prices are in the unit of `cap` (the app uses USD).
     """
     k = 1 + price_shift / 100
     r = wacc / 100
     df = cap.copy()
-    df["yield_tracker"] = df["yield_fixed"] + (df["yield_tracker"] - df["yield_fixed"]) * gain_realised / 100
+    df["yield_tracker"] = (df["yield_fixed"] + (df["yield_tracker"] - df["yield_fixed"]) * gain_realised / 100) \
+        * gain_factor
     df["energy_gain"] = df["yield_tracker"] / df["yield_fixed"] - 1
     df["rev_fixed"] = df["yield_fixed"] * df["capture_fixed"] * k             # USD / MWp / yr
     df["rev_tracker"] = df["yield_tracker"] * df["capture_tracker"] * k
@@ -140,7 +144,10 @@ def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premi
     df["opex_effect"] = -opex_premium * 1000
     df["uplift"] = df["volume_effect"] + df["shape_effect"] + df["opex_effect"]
     df["revenue_gain"] = df["rev_tracker"] / df["rev_fixed"] - 1
-    df["capex"] = capex_premium * 1e6                                          # USD / MWp
+    if capex_by_market:
+        df["capex"] = df["market"].map(capex_by_market).fillna(capex_premium) * 1e6
+    else:
+        df["capex"] = capex_premium * 1e6                                      # USD / MWp
     af = annuity(r, life)
     df["npv"] = df["uplift"] * af - df["capex"]
     df["value_per_wp"] = df["uplift"] * af / 1e6                               # USD/Wp an owner could pay

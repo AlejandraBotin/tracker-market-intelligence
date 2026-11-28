@@ -205,3 +205,57 @@ BATTERY = {
     "life": 15,           # years
     "ratio": 0.25,        # MW of battery per MWp of solar for the co-located case
 }
+
+# --------------------------------------------------------------------------- tracker designs
+# The four ways single-axis trackers are built today. Figures per MWp with ~600 Wp modules;
+# indicative public industry ranges, used to compare designs on the same basis. The baseline
+# (capex premium slider, bill of materials above) is the 1P single-row tracker.
+TRACKER_TYPES = {
+    "1P-SR": {
+        "name": "1P single-row", "short": "1P single-row", "high": 1, "rows_per_drive": 1,
+        "drives": 18.5, "piles": 240, "steel": 35.8, "premium": 0.040, "gain": 1.000, "max_slope": 15,
+        "install_extra": 0, "slope_cost": 0,
+        "what": "One module in portrait per row, and every row has its own motor.",
+        "pros": "Each row moves on its own: follows uneven ground, a failure stops only one row.",
+        "cons": "The most motors and controllers per MW.",
+    },
+    "1P-DR": {
+        "name": "1P dual-row", "short": "1P dual-row", "high": 1, "rows_per_drive": 2,
+        "drives": 9.3, "piles": 240, "steel": 35.0, "premium": 0.037, "gain": 0.997, "max_slope": 10,
+        "install_extra": 500, "slope_cost": 400,
+        "what": "One module in portrait; one motor turns two neighbouring rows through a short linkage.",
+        "pros": "Half the motors and controllers of single-row.",
+        "cons": "Both linked rows need similar ground; a failure stops two rows.",
+    },
+    "MR": {
+        "name": "Multi-row (linked)", "short": "Multi-row", "high": 1, "rows_per_drive": 20,
+        "drives": 1.2, "piles": 250, "steel": 37.5, "premium": 0.035, "gain": 0.995, "max_slope": 6,
+        "install_extra": 1500, "slope_cost": 1000,
+        "what": "A central motor moves 10-30 rows at once through a driveshaft that crosses the rows.",
+        "pros": "Fewest motors: lowest electronics cost and maintenance points.",
+        "cons": "Needs flat, regular land; one failure stops a whole block; backtracking less flexible.",
+    },
+    "2P": {
+        "name": "2P (two-in-portrait)", "short": "2P", "high": 2, "rows_per_drive": 1,
+        "drives": 13.9, "piles": 125, "steel": 36.5, "premium": 0.044, "gain": 1.003, "max_slope": 15,
+        "install_extra": 3000, "slope_cost": 600,
+        "what": "Two modules in portrait, one above the other, on a single torque tube; one motor per row.",
+        "pros": "About half the posts per MW: fewer piles to drive in rocky ground; no tube shadow on "
+                "the back of bifacial panels.",
+        "cons": "Taller and wider: more wind load (heavier tube, dampers, storm stow), panels mounted at "
+                "height, more earthworks on slopes.",
+    },
+}
+DESIGN_CODES = list(TRACKER_TYPES)
+BASE_DESIGN = "1P-SR"
+
+# Ground conditions per market that decide which design fits: typical north-south slope (%),
+# how hard the ground is to pile (0.9 = sand, 1.5 = rocky crust needing pre-drilling) and the
+# installed cost of one post (USD, labour + machinery). Indicative.
+SITE = {
+    "ES": {"slope": 8, "rock": 1.3, "pile_usd": 55},
+    "IT": {"slope": 12, "rock": 1.1, "pile_usd": 70},
+    "US": {"slope": 3, "rock": 0.9, "pile_usd": 55},
+    "BR": {"slope": 5, "rock": 1.5, "pile_usd": 40},
+    "MX": {"slope": 7, "rock": 1.25, "pile_usd": 40},
+}

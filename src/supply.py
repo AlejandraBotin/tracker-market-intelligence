@@ -11,7 +11,7 @@ import math
 
 import pandas as pd
 
-from .config import ALU_T_PER_MWP, LOGISTICS, MARKETS, STEEL_T_PER_MWP, SUPPLY
+from .config import ALU_T_PER_MWP, BASE_DESIGN, LOGISTICS, MARKETS, STEEL_T_PER_MWP, SUPPLY, TRACKER_TYPES
 
 STEPS = ["Factory in China", "Truck to Shanghai", "Ocean freight", "Port & customs",
          "Import tariff", "Truck to site", "Site preparation", "Installation", "Commissioning"]
@@ -38,16 +38,21 @@ def ocean_rate(nm: float, freight_index: float = 100) -> float:
 
 
 def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: float | None = None,
-                 tariff_pct: float | None = None, freight_index: float = 100) -> pd.DataFrame:
-    """Cost (USD/MWp) and duration (days) of every step for one market."""
-    s, L = SUPPLY[code], LOGISTICS
+                 tariff_pct: float | None = None, freight_index: float = 100,
+                 design: str = BASE_DESIGN) -> pd.DataFrame:
+    """Cost (USD/MWp) and duration (days) of every step for one market and tracker design."""
+    from .designs import install_delta  # local import: designs imports model, not supply
+
+    s, L, t = SUPPLY[code], LOGISTICS, TRACKER_TYPES[design]
     steel = steel_usd_t if steel_usd_t is not None else L["china_steel_usd_t"]
     tariff = s["tariff"] if tariff_pct is None else tariff_pct
-    tonnes = STEEL_T_PER_MWP + ALU_T_PER_MWP
+    steel_t = STEEL_T_PER_MWP * t["steel"] / TRACKER_TYPES[BASE_DESIGN]["steel"]
+    tonnes = steel_t + ALU_T_PER_MWP
     containers = tonnes / L["t_per_container"]
+    # motors and controllers scale with the number of drives per MW
+    electronics = L["electronics_usd_mwp"] * (0.3 + 0.7 * t["drives"] / TRACKER_TYPES[BASE_DESIGN]["drives"])
 
-    material = (STEEL_T_PER_MWP * steel * L["processing_factor"]
-                + ALU_T_PER_MWP * alu_usd_t * 1.5 + L["electronics_usd_mwp"])
+    material = steel_t * steel * L["processing_factor"] + ALU_T_PER_MWP * alu_usd_t * 1.5 + electronics
     china_truck = containers * 250
     ocean = containers * ocean_rate(s["nm"], freight_index)
     port = containers * L["port_usd_container"]
@@ -66,8 +71,8 @@ def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: 
         ("Truck to site", truck, math.ceil(s["km"] / 450) + 1,
          f"{s['km']} km to the site; diesel {diesel_usd_l:.2f} USD/L"),
         ("Site preparation", s["prep_usd_mwp"], 20, f"{s['vegetation']}. {s['soil']}"),
-        ("Installation", s["labour_usd_mwp"], L["install_days"], "Posts driven, tubes, drives and panels "
-         "mounted"),
+        ("Installation", s["labour_usd_mwp"] + install_delta(code, design), L["install_days"],
+         f"{t['piles']} posts per MWp driven, then tubes, {t['drives']:g} drives per MWp and panels"),
         ("Commissioning", 2500, L["commission_days"], "Controllers calibrated, grid connection tested"),
     ]
     df = pd.DataFrame(rows, columns=["step", "cost", "days", "detail"])
@@ -79,11 +84,12 @@ def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: 
 
 
 def all_markets(diesel_tbl: pd.DataFrame, alu_usd_t: float, steel_usd_t: float | None = None,
-                tariffs: dict | None = None, freight_index: float = 100) -> pd.DataFrame:
+                tariffs: dict | None = None, freight_index: float = 100,
+                design: str = BASE_DESIGN) -> pd.DataFrame:
     """Door-to-door table for every market (uses the latest diesel price of each)."""
     out = []
     d = diesel_tbl.set_index("market")["usd"] if not diesel_tbl.empty else pd.Series(dtype=float)
     for code in MARKETS:
         out.append(door_to_door(code, float(d.get(code, 1.5)), alu_usd_t, steel_usd_t,
-                                (tariffs or {}).get(code), freight_index))
+                                (tariffs or {}).get(code), freight_index, design))
     return pd.concat(out, ignore_index=True)
