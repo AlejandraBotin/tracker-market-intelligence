@@ -16,9 +16,9 @@ from dash import Dash, Input, Output, State, callback_context, dcc, html, no_upd
 
 from src import battery as bt
 from src import graphics as gx
-from src import model, store, supply
-from src.config import (BATTERY, COMPONENTS, DEFAULTS, DRIVER_TICKERS, LOGISTICS, MARKET_CODES, MARKET_COLORS,
-                        MARKETS, MUTED, NAVY, ORANGE, SUPPLY)
+from src import designs, model, store, supply
+from src.config import (BASE_DESIGN, BATTERY, COMPONENTS, DEFAULTS, DRIVER_TICKERS, LOGISTICS, MARKET_CODES,
+                        MARKET_COLORS, MARKETS, MUTED, NAVY, ORANGE, SITE, SUPPLY, TRACKER_TYPES)
 from src.etl import HS_CODES
 
 # =========================================================================== data cache
@@ -95,12 +95,18 @@ def unit_label(unit: str, code: str | None = None) -> str:
     return model.UNITS.get(unit, unit)
 
 
-def economics(window_days: int, capex: float, opex: float, wacc: float, life: int, shift: float,
-              realised: float = DEFAULTS["gain_realised"]):
-    """Tracker economics are always computed in USD so markets are comparable."""
+def capture(window_days: int) -> pd.DataFrame:
     conv = model.last_days(DATA.conv("USD"), window_days)
-    cap = model.capture_prices(conv, DATA.profiles)
-    return model.tracker_economics(cap, capex, opex, wacc, life, shift, realised)
+    return model.capture_prices(conv, DATA.profiles)
+
+
+def economics(window_days: int, capex: float, opex: float, wacc: float, life: int, shift: float,
+              realised: float = DEFAULTS["gain_realised"], design: str = BASE_DESIGN):
+    """Tracker economics in USD (markets comparable) for the chosen tracker design.
+
+    `capex` is the premium of the 1P single-row baseline; other designs adjust it per market.
+    """
+    return designs.economics(capture(window_days), design, capex, opex, wacc, life, shift, realised)
 
 
 def anim(name: str, data: dict, cls: str = "") -> html.Iframe:
@@ -160,6 +166,10 @@ controls = html.Div([
                                                    {"label": " 90 days", "value": 90},
                                                    {"label": " 12 months", "value": 365}],
                              value=365, inline=True, className="radio")], className="control"),
+    html.Div([html.Label("Tracker design"),
+              dcc.Dropdown(id="design", value=BASE_DESIGN, clearable=False, searchable=False,
+                           options=[{"label": t["name"], "value": c} for c, t in TRACKER_TYPES.items()])],
+             className="control control-dd"),
     html.Div([html.Label("Focus market"),
               dcc.Dropdown(id="focus", value="ES", clearable=False, searchable=False,
                            options=[{"label": f"{MARKETS[c]['flag']}  {MARKETS[c]['name']}", "value": c}
@@ -208,6 +218,8 @@ tab_value = html.Div([
             html.H3("Assumptions"),
             slider("capex", "Tracker capex premium (USc/Wp)", 1, 8, 0.5, DEFAULTS["capex_premium"] * 100,
                    {i: f"{i}" for i in range(1, 9)}),
+            html.P("For a 1P single-row tracker; other designs adjust it per market (posts, motors, "
+                   "ground).", className="note"),
             slider("opex", "Extra O&M (kUSD/MWp/yr)", 0, 5, 0.5, DEFAULTS["opex_premium"],
                    {i: f"{i}" for i in range(0, 6)}),
             slider("wacc", "Discount rate, WACC (%)", 4, 12, 0.5, DEFAULTS["wacc"],
@@ -256,6 +268,18 @@ tab_how = html.Div([
     html.Div([
         card([dcc.Graph(id="g-materials", config={"displayModeBar": False})]),
         card([html.H3("The parts, one by one"), html.Div(id="parts-table")]),
+    ], className="grid-2"),
+    section_title("Four ways to build a tracker",
+                  "All four follow the sun the same way. They differ in how many panels sit on each row (1P = "
+                  "one panel in portrait, 2P = two) and how many rows share one motor. That changes the steel, "
+                  "the posts, the motors and which land they fit. Pick a design in 'Tracker design' at the top."),
+    html.Div([
+        html.Div(id="how-designs", className="anim-box"),
+        card([html.H3(id="design-title"), html.Div(id="design-facts")], "side-card"),
+    ], className="grid-anim"),
+    html.Div([
+        card([dcc.Graph(id="g-design-specs", config={"displayModeBar": False})]),
+        card([dcc.Graph(id="g-design-fit", config={"displayModeBar": False})]),
     ], className="grid-2"),
     section_title("From a factory in China to the first kWh",
                   "Most tracker parts are made in China. Follow one order door to door: the route, the "
@@ -421,10 +445,11 @@ def poll(_, clicks, current):
 
 @app.callback(Output("headline", "children"), Output("kpi-cards", "children"),
               Output("g-map", "figure"), Output("thesis", "children"),
-              Input("version", "data"), Input("unit", "value"), Input("window", "value"))
-def overview(_, unit, window):
+              Input("version", "data"), Input("unit", "value"), Input("window", "value"),
+              Input("design", "value"))
+def overview(_, unit, window, design=BASE_DESIGN):
     econ = economics(window, DEFAULTS["capex_premium"], DEFAULTS["opex_premium"], DEFAULTS["wacc"],
-                     DEFAULTS["life"], 0)
+                     DEFAULTS["life"], 0, DEFAULTS["gain_realised"], design)
     snap = model.latest_snapshot(DATA.conv(unit)).set_index("market")
     e = econ.set_index("market")
 
@@ -432,7 +457,7 @@ def overview(_, unit, window):
     win_txt = {30: "the last 30 days", 90: "the last 90 days", 365: "the last 12 months"}[window]
     headline = html.Div([
         html.Span("THE INVESTMENT CASE IN ONE LINE", className="eyebrow"),
-        html.H2([f"Across our 5 markets, a single-axis tracker earned ",
+        html.H2([f"Across our 5 markets, a {TRACKER_TYPES[design]['name']} tracker earned ",
                  html.Span(f"+{gain.min():.0%} to +{gain.max():.0%}", className="hl"),
                  " more revenue per MW than fixed-tilt over ", win_txt,
                  ", paying back its cost premium in ",
@@ -562,9 +587,10 @@ def reset(_):
               Output("econ-table", "children"),
               Input("version", "data"), Input("window", "value"), Input("focus", "value"),
               Input("capex", "value"), Input("opex", "value"), Input("wacc", "value"),
-              Input("life", "value"), Input("shift", "value"), Input("realised", "value"))
-def value_tab(_, window, focus, capex, opex, wacc, life, shift, realised):
-    econ = economics(window, capex / 100, opex, wacc, life, shift, realised)
+              Input("life", "value"), Input("shift", "value"), Input("realised", "value"),
+              Input("design", "value"))
+def value_tab(_, window, focus, capex, opex, wacc, life, shift, realised, design=BASE_DESIGN):
+    econ = economics(window, capex / 100, opex, wacc, life, shift, realised, design)
     e = econ.set_index("market")
     rows = []
     for code in e.index:
@@ -586,7 +612,9 @@ def value_tab(_, window, focus, capex, opex, wacc, life, shift, realised):
     table = html.Table([html.Thead(html.Tr([html.Th(h) for h in heads])), html.Tbody(rows)], className="tbl")
     focus_row = econ[econ["market"] == focus]
     wf = gx.fig_waterfall(focus_row.iloc[0]) if not focus_row.empty else gx.empty()
-    return gx.fig_value(econ, capex / 100), gx.fig_capture(econ, "USD/MWh"), wf, table
+    prem = float(econ.loc[econ["market"] == focus, "capex"].iloc[0]) / 1e6 if focus in set(econ["market"]) \
+        else capex / 100
+    return gx.fig_value(econ, prem), gx.fig_capture(econ, "USD/MWh"), wf, table
 
 
 for _sid, _fmt in [("capex", "{:.1f}¢/Wp"), ("opex", "{:.1f}k"), ("wacc", "{:.1f}%"),
@@ -605,15 +633,19 @@ MATERIAL_PILL = {"steel": ("Steel", "#5B6F8F"), "aluminium": ("Aluminium", "#A9B
 
 @app.callback(Output("how-tracker", "children"), Output("g-materials", "figure"), Output("parts-table", "children"),
               Output("how-journey", "children"), Output("country-title", "children"),
-              Output("country-facts", "children"),
-              Input("version", "data"), Input("tabs", "value"), Input("focus", "value"), Input("window", "value"))
-def how_tab(_, tab="how", focus="ES", window=365):
+              Output("country-facts", "children"), Output("how-designs", "children"),
+              Output("design-title", "children"), Output("design-facts", "children"),
+              Output("g-design-specs", "figure"), Output("g-design-fit", "figure"),
+              Input("version", "data"), Input("tabs", "value"), Input("focus", "value"), Input("window", "value"),
+              Input("design", "value"))
+def how_tab(_, tab="how", focus="ES", window=365, design=BASE_DESIGN):
     if tab != "how":
-        return (no_update,) * 6
-    m, s = MARKETS[focus], SUPPLY[focus]
+        return (no_update,) * 11
+    m, s, td = MARKETS[focus], SUPPLY[focus], TRACKER_TYPES[design]
     conv = model.last_days(DATA.conv("USD"), window)
     shape = model.hourly_shape(conv, DATA.profiles, focus)
     tracker = anim("tracker", {"name": m["name"], "unit": "USD/MWh", "scene": s["scene"],
+                               "high": td["high"], "design_name": td["name"],
                                "p": shape["price"].round(1).tolist(), "f": shape["fixed"].round(0).tolist(),
                                "t": shape["tracker"].round(0).tolist()}, "anim-tracker")
 
@@ -631,7 +663,7 @@ def how_tab(_, tab="how", focus="ES", window=365):
     dz = supply.diesel_usd(DATA.diesel, DATA.fx).set_index("market")
     d_usd = float(dz["usd"].get(focus, 1.5)) if not dz.empty else 1.5
     d_loc = float(dz["price"].get(focus, d_usd)) if not dz.empty else d_usd
-    steps = supply.door_to_door(focus, d_usd, latest_driver("ALI=F", 2500))
+    steps = supply.door_to_door(focus, d_usd, latest_driver("ALI=F", 2500), design=design)
     journey = anim("journey", {
         "name": m["name"], "port": s["port"], "nm": s["nm"], "km": s["km"], "tariff": s["tariff"],
         "tariff_note": s["tariff_note"], "scene": s["scene"], "vegetation": s["vegetation"],
@@ -653,8 +685,34 @@ def how_tab(_, tab="how", focus="ES", window=365):
         html.Div([html.Span("🌳", className="fi"), html.Div([html.B(s["vegetation"]), html.Br(),
                   html.Span(f"{s['terrain']}. {s['soil']}")])], className="fact"),
     ])
+    # four designs compared, best feasible design for the focus market
+    cmp = designs.compare(capture(window), DEFAULTS["capex_premium"], DEFAULTS["opex_premium"],
+                          DEFAULTS["wacc"], DEFAULTS["life"], 0, DEFAULTS["gain_realised"])
+    best = designs.best_design(cmp)
+    keys = ["name", "short", "high", "rows_per_drive", "drives", "piles", "max_slope", "what", "pros", "cons"]
+    designs_anim = anim("designs", {"types": {c: {k: t[k] for k in keys} for c, t in TRACKER_TYPES.items()},
+                                    "selected": design, "best": best.get(focus), "country": m["name"]},
+                        "anim-designs")
+    row = cmp[(cmp["market"] == focus) & (cmp["design"] == design)].iloc[0]
+    base = cmp[(cmp["market"] == focus) & (cmp["design"] == BASE_DESIGN)].iloc[0]
+    fits = "fits" if row["feasible"] else "does NOT fit"
+    dfacts = html.Div([
+        html.P(td["what"]),
+        html.Div([html.Span("👍", className="fi"), html.Div(td["pros"])], className="fact"),
+        html.Div([html.Span("👎", className="fi"), html.Div(td["cons"])], className="fact"),
+        html.Div([html.Span("⛰️", className="fi"), html.Div([html.B(f"{fits} {m['name']}"), html.Br(),
+                  html.Span(f"typical slope {SITE[focus]['slope']}% vs max {td['max_slope']}%")])], className="fact"),
+        html.Div([html.Span("💲", className="fi"), html.Div([
+            html.B(f"{row['capex']/1e4:.1f}¢/Wp premium over fixed-tilt"), html.Br(),
+            html.Span(f"NPV {row['npv']/1000:+,.0f}k per MWp "
+                      f"({(row['npv'] - base['npv'])/1000:+,.1f}k vs 1P single-row)")])], className="fact"),
+        html.Div([html.Span("★", className="fi"), html.Div([html.B(f"Best for {m['name']}: "
+                  f"{TRACKER_TYPES[best[focus]]['name']}" if focus in best else "—")])], className="fact"),
+    ])
     return (tracker, gx.fig_materials(COMPONENTS), parts, journey,
-            f"{m['flag']} {m['name']}: the journey in numbers", facts)
+            f"{m['flag']} {m['name']}: the journey in numbers", facts, designs_anim,
+            f"{td['name']} in {m['name']}", dfacts, gx.fig_design_specs(TRACKER_TYPES, design),
+            gx.fig_design_fit(cmp, TRACKER_TYPES))
 
 
 # --------------------------------------------------------------------------- batteries
@@ -717,14 +775,15 @@ def battery_tab(_, tab="battery", focus="ES", window=365, dur=4, capex=200, rte=
 @app.callback(Output("g-landed", "figure"), Output("g-timeline", "figure"), Output("g-diesel", "figure"),
               Output("g-china", "figure"), Output("tariff-table", "children"),
               Input("version", "data"), Input("tabs", "value"), Input("focus", "value"),
-              Input("sc-steel", "value"), Input("sc-freight", "value"), Input("sc-tariff", "value"))
-def supply_tab(_, tab="supply", focus="ES", steel=480, freight=100, tariff="today"):
+              Input("sc-steel", "value"), Input("sc-freight", "value"), Input("sc-tariff", "value"),
+              Input("design", "value"))
+def supply_tab(_, tab="supply", focus="ES", steel=480, freight=100, tariff="today", design=BASE_DESIGN):
     if tab != "supply":
         return (no_update,) * 5
     tariffs = {c: (0 if tariff == "none" else SUPPLY[c]["tariff"] + (25 if tariff == "war" else 0))
                for c in MARKET_CODES}
     dz = supply.diesel_usd(DATA.diesel, DATA.fx)
-    tab_ = supply.all_markets(dz, latest_driver("ALI=F", 2500), steel, tariffs, freight)
+    tab_ = supply.all_markets(dz, latest_driver("ALI=F", 2500), steel, tariffs, freight, design)
     totals = tab_.groupby("market")["cost"].sum()
     rows = [html.Tr([html.Td(f"{MARKETS[c]['flag']} {MARKETS[c]['name']}"), html.Td(f"{tariffs[c]}%"),
                      html.Td(SUPPLY[c]["tariff_note"], className="msg"),
@@ -743,9 +802,9 @@ def supply_tab(_, tab="supply", focus="ES", steel=480, freight=100, tariff="toda
 @app.callback(Output("dl", "data"), Input("btn-dl", "n_clicks"),
               State("window", "value"), State("capex", "value"), State("opex", "value"),
               State("wacc", "value"), State("life", "value"), State("shift", "value"),
-              State("realised", "value"), prevent_initial_call=True)
-def download(_, window, capex, opex, wacc, life, shift, realised):
-    econ = economics(window, capex / 100, opex, wacc, life, shift, realised).round(4)
+              State("realised", "value"), State("design", "value"), prevent_initial_call=True)
+def download(_, window, capex, opex, wacc, life, shift, realised, design=BASE_DESIGN):
+    econ = economics(window, capex / 100, opex, wacc, life, shift, realised, design).round(4)
     econ.insert(1, "name", econ["market"].map(lambda c: MARKETS[c]["name"]))
     return dcc.send_data_frame(econ.to_csv, f"tracker_economics_{datetime.now():%Y%m%d}.csv", index=False)
 

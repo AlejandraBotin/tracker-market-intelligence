@@ -223,3 +223,4 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
   .grid-anim { grid-template-columns: 1fr; }
   .kpi-grid.kpi-4 { grid-template-columns: 1fr 1fr; }
 }
+.anim-designs { aspect-ratio: 960 / 700; }

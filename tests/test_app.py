@@ -28,7 +28,8 @@ def test_price_callbacks_all_units():
 
 
 def test_new_tabs_render():
-    assert len(dash_app.how_tab(1, "how", "BR", 365)) == 6
+    for design in ("1P-SR", "1P-DR", "MR", "2P"):
+        assert len(dash_app.how_tab(1, "how", "BR", 365, design)) == 11
     assert len(dash_app.battery_tab(1, "battery", "ES", 90, 4, 200, 88)) == 6
     for scenario in ("today", "none", "war"):
         assert len(dash_app.supply_tab(1, "supply", "US", 480, 100, scenario)) == 5

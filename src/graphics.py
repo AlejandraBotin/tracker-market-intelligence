@@ -219,11 +219,15 @@ def fig_value(econ: pd.DataFrame, capex_premium: float) -> go.Figure:
         customdata=e["payback"],
         hovertemplate="%{x}<br>Value created: %{y:,.1f} USc/Wp<br>Payback: %{customdata:.1f} yrs"
                       "<extra></extra>"))
-    fig.add_hline(y=capex_premium * 100, line={"color": INK, "width": 2, "dash": "dash"})
-    top = max(e["value_per_wp"].max(), capex_premium) * 100
+    cost = e["capex"] / 1e6 if "capex" in e else pd.Series(capex_premium, index=e.index)
+    fig.add_trace(go.Scatter(x=[_name(c) for c in e["market"]], y=cost * 100, mode="markers",
+                             name="Tracker cost premium", showlegend=False,
+                             marker={"symbol": "line-ew", "size": 46, "line": {"width": 3, "color": INK}},
+                             hovertemplate="%{x}<br>Cost premium: %{y:.1f} USc/Wp<extra></extra>"))
+    top = max(e["value_per_wp"].max(), cost.max()) * 100
     fig.update_yaxes(title="US cents per Wp", range=[min(0, e["value_per_wp"].min() * 100) * 1.2, top * 1.25])
-    fig.update_layout(title=f"Value a tracker creates over its life<br><sup>vs its cost premium of "
-                            f"{capex_premium*100:.1f}¢/Wp (dashed line)</sup>", height=380, bargap=0.45)
+    fig.update_layout(title="Value a tracker creates over its life<br><sup>vs what it costs extra in each "
+                            "market (black mark)</sup>", height=380, bargap=0.45, showlegend=False)
     return fig
 
 
@@ -444,4 +448,61 @@ def fig_china_share(trade: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
         hovertemplate="%{y} → %{x}<br>%{z:.0f}% of imports come from China<extra></extra>"))
     fig.update_layout(title=f"How much of what each market imports comes from China ({year}, UN Comtrade)",
                       height=320, margin={"l": 300})
+    return fig
+
+
+# =========================================================================== tracker designs
+def fig_design_specs(types: dict, selected: str) -> go.Figure:
+    """Small multiples: motors, posts, steel and maximum slope for every design."""
+    metrics = [("drives", "Motors per MWp"), ("piles", "Posts per MWp"), ("steel", "Steel, t per MWp"),
+               ("max_slope", "Max slope (%)")]
+    codes = list(types)
+    names = [types[c]["short"] for c in codes]
+    fig = make_subplots(rows=1, cols=4, shared_yaxes=True, horizontal_spacing=0.04,
+                        subplot_titles=[m[1] for m in metrics])
+    for j, (key, label) in enumerate(metrics, start=1):
+        vals = [types[c][key] for c in codes]
+        fig.add_trace(go.Bar(y=names, x=vals, orientation="h", showlegend=False,
+                             marker={"color": [ORANGE if c == selected else NAVY for c in codes],
+                                     "cornerradius": 4},
+                             text=[f"{v:g}" for v in vals], textposition="outside", cliponaxis=False,
+                             textfont={"color": INK}, hovertemplate="%{y}: %{x:g} " + label + "<extra></extra>"),
+                      1, j)
+        fig.update_xaxes(range=[0, max(vals) * 1.35], showticklabels=False, row=1, col=j)
+    fig.update_yaxes(autorange="reversed")
+    fig.update_layout(height=300, margin={"l": 110, "t": 60, "r": 20, "b": 20}, bargap=0.35,
+                      title="The four designs side by side (selected design in orange)")
+    for a in fig.layout.annotations:
+        a.update(font={"size": 12, "color": MUTED})
+    return fig
+
+
+def fig_design_fit(cmp: pd.DataFrame, types: dict) -> go.Figure:
+    """Value of each design vs 1P single-row in every market (kUSD per MWp, NPV), best marked."""
+    base = cmp[cmp["design"] == "1P-SR"].set_index("market")["npv"]
+    c = cmp.assign(delta=cmp["npv"] - cmp["market"].map(base))
+    codes = list(types)
+    markets = [m for m in MARKETS if m in set(c["market"])]
+    z, text = [], []
+    for d in codes:
+        row, trow = [], []
+        for m in markets:
+            r = c[(c["design"] == d) & (c["market"] == m)].iloc[0]
+            if not r["feasible"]:
+                row.append(None); trow.append("✕ too steep")
+            else:
+                row.append(r["delta"] / 1000)
+                trow.append(("★ " if r["best"] else "") + ("base" if d == "1P-SR" else f"{r['delta']/1000:+,.1f}k"))
+        z.append(row); text.append(trow)
+    lim = max(abs(v) for row in z for v in row if v is not None) or 1
+    fig = go.Figure(go.Heatmap(
+        z=z, x=[_name(m) for m in markets], y=[types[d]["short"] for d in codes], text=text,
+        texttemplate="%{text}", textfont={"size": 13}, zmid=0, zmin=-lim, zmax=lim,
+        colorscale=[[0, NAVY], [0.5, "#EEF0F4"], [1, ORANGE]], xgap=3, ygap=3,
+        colorbar={"title": {"text": "kUSD/MWp", "side": "right"}, "thickness": 12, "outlinewidth": 0},
+        hovertemplate="%{y} in %{x}<br>%{z:+,.1f}k USD per MWp vs 1P single-row (NPV)<extra></extra>"))
+    fig.update_yaxes(autorange="reversed")
+    fig.update_layout(title="Which design creates most value in each market?<br><sup>NPV vs 1P single-row, "
+                            "kUSD per MWp · ★ best feasible design · ✕ land too steep for linked rows</sup>",
+                      height=330, margin={"l": 120, "t": 80})
     return fig
