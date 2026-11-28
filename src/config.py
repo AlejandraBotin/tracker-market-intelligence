@@ -67,11 +67,11 @@ MARKETS: dict[str, dict] = {
         "name": "Mexico",
         "flag": "🇲🇽",
         "currency": "MXN",
-        "tz": "America/Hermosillo",
-        "zone": "Day-ahead zonal price, Hermosillo (Sonora)",
+        "tz": "America/Mexico_City",
+        "zone": "Day-ahead zonal price, Aguascalientes (Bajío)",
         "source": "CENACE web service",
-        "site": {"label": "Sonora", "lat": 29.1, "lon": -110.9},
-        "lat": 29.1, "lon": -110.9,
+        "site": {"label": "Aguascalientes", "lat": 21.9, "lon": -102.3},
+        "lat": 21.9, "lon": -102.3,
     },
 }
 MARKET_CODES = list(MARKETS)
@@ -97,9 +97,9 @@ BG = "#F4F6FA"
 MARKET_COLORS = {
     "ES": ORANGE,
     "IT": NAVY,
-    "US": "#3D8BD9",
-    "BR": "#1E9E6A",
-    "MX": "#B0479A",
+    "US": "#56B4E9",
+    "BR": "#009E73",
+    "MX": "#CC79A7",
 }
 FIXED_COLOR = "#8C96A8"     # fixed-tilt is always the grey "benchmark"
 TRACKER_COLOR = ORANGE      # the tracker is always the brand orange
@@ -111,4 +111,5 @@ DEFAULTS = {
     "wacc": 7.0,             # % real, after tax
     "life": 30,              # years
     "price_shift": 0,        # % change applied to the LTM price curve (scenario)
+    "gain_realised": 85,     # % of the simulated tracker energy gain achieved in a real plant
 }

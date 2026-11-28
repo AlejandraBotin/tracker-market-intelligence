@@ -49,7 +49,7 @@ def test_tracker_captures_higher_price_in_duck_curve():
 def test_economics_bridge_adds_up():
     conv = model.convert(_prices(), pd.DataFrame(), "local")
     cap = model.capture_prices(conv, _profiles())
-    e = model.tracker_economics(cap, capex_premium=0.04, opex_premium=1.0).iloc[0]
+    e = model.tracker_economics(cap, capex_premium=0.04, opex_premium=1.0, gain_realised=100).iloc[0]
     assert e["rev_fixed"] + e["volume_effect"] + e["shape_effect"] == pytest.approx(e["rev_tracker"])
     assert e["uplift"] == pytest.approx(e["rev_tracker"] - e["rev_fixed"] - 1000)
     assert e["payback"] == pytest.approx(40_000 / e["uplift"])
@@ -69,3 +69,12 @@ def test_forecast_shapes():
     assert len(res["forecast"]) == 7
     assert res["forecast"]["local_date"].min() == days[-1] + pd.Timedelta(days=1)
     assert res["mae_model"] >= 0
+
+
+def test_gain_realised_scales_the_extra_energy():
+    conv = model.convert(_prices(), pd.DataFrame(), "local")
+    cap = model.capture_prices(conv, _profiles())
+    full = model.tracker_economics(cap, gain_realised=100).iloc[0]
+    half = model.tracker_economics(cap, gain_realised=50).iloc[0]
+    assert half["energy_gain"] == pytest.approx(full["energy_gain"] / 2)
+    assert half["uplift"] < full["uplift"]

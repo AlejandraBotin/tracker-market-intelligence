@@ -14,7 +14,6 @@ import time
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 
-import numpy as np
 import pandas as pd
 import requests
 
@@ -80,9 +79,9 @@ def fetch_italy(start: date, end: date) -> pd.DataFrame:
     url = "https://api.energy-charts.info/price"
     rows = []
     for lo, hi in _chunks(start, end, 31):
-        js = _get(url, {"bzn": "IT-North", "start": str(lo), "end": str(hi)}, pause=6).json()
+        js = _get(url, {"bzn": "IT-North", "start": str(lo), "end": str(hi)}, retries=5, pause=15).json()
         rows += list(zip(js.get("unix_seconds", []), js.get("price", [])))
-        time.sleep(1.5)  # the API rate-limits bursts
+        time.sleep(6)  # the API rate-limits bursts
     df = pd.DataFrame(rows, columns=["ts_utc", "price"])
     df["ts_utc"] = pd.to_datetime(df["ts_utc"], unit="s", utc=True)
     return _to_hourly(df, "IT")
@@ -128,11 +127,11 @@ def fetch_brazil(start: date, end: date) -> pd.DataFrame:
 
 
 def fetch_mexico(start: date, end: date) -> pd.DataFrame:
-    """Mexico: day-ahead (MDA) zonal price for the Hermosillo load zone, CENACE web service.
+    """Mexico: day-ahead (MDA) zonal price for the Aguascalientes load zone, CENACE web service.
 
     CENACE only serves 7 days per call. `hora` runs 1..24, hour-ending, in local time.
     """
-    base = "https://ws01.cenace.gob.mx:8082/SWPEND/SIM/SIN/MDA/HERMOSILLO"
+    base = "https://ws01.cenace.gob.mx:8082/SWPEND/SIM/SIN/MDA/AGUASCALIENTES"
     rows = []
     for lo, hi in _chunks(start, end, 7):
         url = f"{base}/{lo:%Y/%m/%d}/{hi:%Y/%m/%d}/JSON"
@@ -224,7 +223,3 @@ def fetch_solar_profiles() -> pd.DataFrame:
 
 def utc_today() -> date:
     return datetime.now(timezone.utc).date()
-
-
-def safe_numeric(s: pd.Series) -> pd.Series:
-    return pd.to_numeric(s, errors="coerce").astype(float).replace([np.inf, -np.inf], np.nan)
