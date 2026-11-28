@@ -40,6 +40,36 @@ how much more a tracker earns than a fixed-tilt plant, its payback and the value
 
 > 🔒 The company behind the equity story is not named. All data is public.
 
+## ✅ Objectives
+
+- 📈 Show investors, with **live public data**, why single-axis trackers create value in the
+  company's five target markets (Spain, Italy, United States, Brazil, Mexico).
+- 💶 Measure that value per market (capture price, extra revenue per MWp, payback, IRR, NPV) and let
+  the user **change the assumptions** and see the effect straight away.
+- 🎬 Explain the product to **non-specialists**: how a tracker works, what it is made of, the four
+  ways to build one, and its journey from a factory in China to the first kWh.
+- 🔋 Size adjacent opportunities and risks: **batteries and curtailment**, the **supply chain**
+  (imports from China, tariffs, diesel and freight).
+- 🔮 Add a **forecast** and benchmark it against a naive model, so its value is explicit.
+- ⚙️ Keep the data **up to date automatically**, serve it through a **REST API**, and deploy the app
+  at a **public URL** with structured, tested code.
+
+## 🗓️ Work plan and iterations
+
+The project was developed **locally over several iterations**, testing each version before moving
+on. The repository was updated with the consolidated, tested version once the investor version
+was stable, and from then on it is deployed automatically on every push.
+
+| Phase | When | What was done |
+|---|---|---|
+| 📝 Proposal | Oct 2026 | Proposal PDF and repository with the initial README (market sizing idea) |
+| 🧪 Iteration 1 · first prototype (local) | Oct 2026 | Dash prototype: PV additions by segment, attach rates, retrofit, regional prices, daily ECB / steel / REE data and panel forecasts on illustrative data |
+| 🔁 Iteration 2 · investor focus (local) | Nov 2026 | Refocus on the equity story: live power prices in five markets, tracker value model (capture price, payback, NPV), brand design, tests |
+| 🔁 Iteration 3 · explain and extend (local) | Nov 2026 | Animated explainers, batteries and curtailment, supply chain (China, tariffs, live diesel), four tracker designs, REST API, Madrid time |
+| 🚀 Release | 28 Nov 2026 | Code pushed to GitHub in blocks, CI tests on every push, deployed on Render |
+| 🎤 Presentation | 30 Nov 2026 | Live demo of the deployed app |
+| ⏭️ Next steps | — | Market size by segment (utility-scale additions × attach rate + retrofit) from the original proposal, upload of the team's Excel/CSV, PostgreSQL storage, more markets (e.g. Chile, which needs an API key) |
+
 ## 🌍 Markets
 
 | Market | Price used | Source (no API key) |
