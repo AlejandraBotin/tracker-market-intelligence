@@ -110,6 +110,30 @@ design with the highest NPV in each market (all figures indicative, in `src/conf
    containers per MWp, ocean freight by distance, tariff on the CIF value, trucking with today's
    diesel price (round trip), and site preparation / installation by country.
 
+## 🔌 REST API
+
+The same data and models are served as JSON with **Flask-RESTful**, on the Flask server Dash
+already runs, so the API is deployed at the same URL as the app (`src/api.py`).
+
+| Method | Route | Returns |
+|---|---|---|
+| `GET` | `/api` | List of endpoints |
+| `GET` | `/api/markets` | Markets, price zones, currencies, sources |
+| `GET` | `/api/prices/<market>?days=2&unit=USD` | Hourly prices (`unit` = USD, EUR or local) |
+| `GET` | `/api/prices/<market>/daily?days=30` | Daily average prices |
+| `GET` | `/api/forecast/<market>` | 7-day forecast + backtest error vs benchmark |
+| `GET` | `/api/economics?design=2P&capex=4&wacc=7&window=365` | Tracker value per market for a design |
+| `GET` | `/api/battery/<market>?duration=4&capex=200` | Battery economics and curtailment |
+| `GET` | `/api/status` | Last update of every data source |
+
+Unknown markets return `404`, invalid parameters `400`.
+
+```bash
+curl "http://127.0.0.1:8050/api/economics?design=2P&capex=4.5"
+python api_client.py                                   # example client (local)
+python api_client.py https://<your-app>.onrender.com   # against the deployed app
+```
+
 ## ⚙️ Architecture
 
 ```
@@ -163,6 +187,7 @@ Every push to `main` redeploys; the daily GitHub Action commits fresh data, whic
 
 ```
 app.py                  Dash layout and callbacks
+api_client.py           example client for the REST API
 update_data.py          daily update script (GitHub Actions / cron)
 src/config.py           markets, sources, brand colours, model defaults
 src/etl.py              downloaders for every source
@@ -171,6 +196,7 @@ src/model.py            capture prices, tracker economics, forecast
 src/battery.py          battery arbitrage and curtailment
 src/supply.py           door-to-door cost and timeline
 src/designs.py          1P single-row / 1P dual-row / multi-row / 2P comparison
+src/api.py              REST API (Flask-RESTful)
 src/graphics.py         Plotly figures with the brand template
 assets/style.css        styling
 assets/anim/            animated scenes (tracker, four designs, door-to-door journey, battery), fed with live data
