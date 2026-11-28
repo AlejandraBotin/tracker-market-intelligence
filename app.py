@@ -469,6 +469,12 @@ def overview(_, unit, window):
             ], className="kpi-foot"),
         ], "kpi"))
 
+    bat = bt.battery_economics(model.last_days(DATA.conv("USD"), window), BATTERY["duration"], BATTERY["rte"],
+                               BATTERY["capex"], BATTERY["opex_pct"], BATTERY["life"], DEFAULTS["wacc"])
+    bat_best = bat.sort_values("revenue").iloc[-1]
+    sc = supply.all_markets(supply.diesel_usd(DATA.diesel, DATA.fx), latest_driver("ALI=F", 2500))
+    landed = sc.groupby("market")["cost"].sum()
+    us_duty = sc[(sc["market"] == "US") & (sc["step"] == "Import tariff")]["cost"].sum()
     best = e["uplift"].idxmax()
     shape_best = e["capture_premium"].idxmax()
     zero = e["zero_price_share"]
@@ -485,6 +491,12 @@ def overview(_, unit, window):
         html.Li([html.B("Cannibalisation is real. "),
                  f"Up to {zero.max():.0%} of solar hours cleared at or near zero "
                  f"({MARKETS[zero.idxmax()]['name']}), which makes shoulder-hour output more valuable."]),
+        html.Li([html.B("Batteries are the next leg. "),
+                 f"A 4-hour battery next to the plant earns up to ${bat_best['revenue']/1000:,.0f}k per MW a year "
+                 f"in {MARKETS[bat_best['market']]['name']} (payback {bat_best['payback']:.1f} yrs)."]),
+        html.Li([html.B("Supply chain matters. "),
+                 f"A tracker made in China costs {landed.min()/1e4:.1f}-{landed.max()/1e4:.1f}¢/Wp delivered "
+                 f"and installed; US tariffs alone add {us_duty/1e4:.1f}¢."]),
     ], className="thesis")
     return headline, cards, gx.fig_uplift(econ), thesis
 

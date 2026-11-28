@@ -51,16 +51,24 @@ how much more a tracker earns than a fixed-tilt plant, its payback and the value
 | 🇲🇽 Mexico | Day-ahead zonal price, Aguascalientes | CENACE web service |
 
 Plus: 💱 ECB exchange rates, 🔩 steel & aluminium futures and listed tracker peers (Yahoo Finance),
-and ☀️ hourly solar output for fixed-tilt vs tracker plants from the EU JRC **PVGIS** model.
+☀️ hourly solar output for fixed-tilt vs tracker plants from the EU JRC **PVGIS** model, and:
+
+| Supply chain data | Source (no API key) |
+|---|---|
+| ⛽ Diesel at the pump | 🇪🇸 Ministry for Energy (live, ~11,000 stations) · 🇮🇹 MIMIT (daily) · 🇺🇸 EIA (weekly) · 🇧🇷 ANP (weekly) · 🇲🇽 CRE (daily, ~10,000 stations) |
+| 🇨🇳 Imports from China | UN Comtrade: steel structures (HS 7308), aluminium structures (HS 7610), PV modules (HS 854143) |
+| 🛃 Tariffs on Chinese steel | Indicative rates, Nov-2026: US Section 232 + 301, EU steel regulation 2026/1384, Mexico non-FTA decree, Brazil Gecex quotas (editable scenario in the app) |
 
 ## 🖥️ What the app shows
 
 | Tab | Question it answers |
 |---|---|
 | **Investment case** | The thesis in one line, a KPI card per market (latest price, trend, tracker uplift, payback) and where the extra revenue comes from |
+| **How it works** 🎬 | For non-specialists: an animated fixed-tilt vs tracker day with real prices, an X-ray of every part and its material (steel / aluminium / electronics), and an animated door-to-door journey from a factory in China to the first kWh in each country (port, tariff, live diesel, landscape and vegetation) |
 | **Live power prices** | Daily prices with a 7-day forecast, *when the sun shines vs when power is worth more* (price by hour vs solar output), an hourly heatmap and price statistics |
 | **Tracker value** | Capture price of fixed-tilt vs tracker, value created per Wp vs the tracker's cost premium, revenue bridge and a full economics table, all driven by assumption sliders (capex premium, O&M, WACC, life, price scenario) with CSV export |
-| **Market drivers** | Steel and aluminium (the tracker's main inputs), our markets' currencies vs USD and listed tracker peers |
+| **Batteries** 🔋 | Curtailment (solar energy produced at zero or negative prices, fixed vs tracker), what a battery earns buying cheap and selling dear, energy saved, payback, plus an animated day of a solar plant with a battery |
+| **Supply chain & China** 🚢 | Cost of a tracker made in China delivered and installed, by step (materials, freight, tariff, trucking, installation), timeline from order to first kWh, live diesel prices, share of imports from China, tariff scenarios, and market drivers (steel, aluminium, FX, listed peers) |
 | **Data & method** | Live status of every source, methodology and market definitions |
 
 Global controls: currency (USD / EUR / local), analysis window (30 days / 90 days / 12 months)
@@ -81,6 +89,12 @@ and focus market.
    compared with the tracker's cost premium → NPV, payback and IRR.
 6. **Forecast**: Ridge regression on lagged daily prices + weekday, benchmarked against a
    seasonal-naive forecast (same weekday last week) on the last 28 days.
+7. **Curtailment & batteries**: solar output in hours with price ≤ 0 counts as curtailed. A battery
+   makes one cycle per day (charge in the cheapest hours, sell in the priciest); the co-located case
+   (25 MW / 100 MWh per 100 MWp) first absorbs zero-price solar.
+8. **Door to door**: ~36 t of steel per MWp at the Chinese steel price × processing, ~1.8 forty-foot
+   containers per MWp, ocean freight by distance, tariff on the CIF value, trucking with today's
+   diesel price (round trip), and site preparation / installation by country.
 
 ## ⚙️ Architecture
 
@@ -140,8 +154,11 @@ src/config.py           markets, sources, brand colours, model defaults
 src/etl.py              downloaders for every source
 src/store.py            storage, incremental updates, update log
 src/model.py            capture prices, tracker economics, forecast
+src/battery.py          battery arbitrage and curtailment
+src/supply.py           door-to-door cost and timeline
 src/graphics.py         Plotly figures with the brand template
 assets/style.css        styling
+assets/anim/            animated scenes (tracker, door-to-door journey, battery), fed with live data
 data/                   versioned data snapshot
 tests/                  pytest (model + app smoke tests)
 .github/workflows/      CI tests and daily data update

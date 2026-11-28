@@ -379,7 +379,7 @@ def fig_landed_cost(tab: pd.DataFrame) -> go.Figure:
                              textfont={"color": INK}, showlegend=False, hoverinfo="skip", cliponaxis=False))
     fig.update_layout(barmode="stack", height=400, margin={"l": 110, "r": 60, "b": 100},
                       title="Made in China, delivered and installed<br><sup>US cents per Wp</sup>",
-                      xaxis_title="US cents per Wp", bargap=0.35,
+                      bargap=0.35,
                       legend={"y": -0.22, "yanchor": "top", "x": 0, "orientation": "h"})
     fig.update_xaxes(range=[0, totals.max() / 1e4 * 1.2])
     return fig
