@@ -364,7 +364,7 @@ def overview(_, unit, window):
         html.Li([html.B(f"{MARKETS[best]['name']} offers the largest uplift: "),
                  f"+${e.at[best, 'uplift']/1000:,.0f}k per MWp every year."]),
         html.Li([html.B("Cannibalisation is real. "),
-                 f"Up to {zero.max():.0%} of solar hours cleared at or below zero "
+                 f"Up to {zero.max():.0%} of solar hours cleared at or near zero "
                  f"({MARKETS[zero.idxmax()]['name']}), which makes shoulder-hour output more valuable."]),
     ], className="thesis")
     return headline, cards, gx.fig_uplift(econ), thesis
