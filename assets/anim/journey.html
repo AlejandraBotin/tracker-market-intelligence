@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door to door</title>
+<style>
+  :root { --navy:#0F377D; --orange:#FF8200; --ink:#1B2433; --muted:#5B6577; --grid:#E6E9EF; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:#fff; font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); }
+  svg { display:block; width:100%; height:auto; border-radius:12px; }
+  .bar { display:flex; align-items:center; gap:10px; padding:10px 4px 4px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; font-size:13px; border-radius:8px; border:1px solid var(--grid);
+           background:#fff; color:var(--navy); padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--navy); color:#fff; border-color:var(--navy); min-width:84px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; padding:4px; }
+  .chip { font-size:12px; padding:4px 10px; border-radius:999px; border:1px solid var(--grid); color:var(--muted); background:#fff; }
+  .chip.active { background:var(--orange); color:#fff; border-color:var(--orange); }
+  .chip.done { color:var(--navy); border-color:#C9D5EC; }
+  input[type=range] { flex:1; min-width:160px; accent-color: var(--orange); }
+  .t { font-size:12px; fill:var(--muted); }
+  .l { font-size:13px; font-weight:600; fill:var(--ink); }
+  .h { font-size:20px; font-weight:700; fill:var(--navy); }
+  .n { font-size:24px; font-weight:700; fill:var(--ink); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<svg id="svg" viewBox="0 0 960 540" aria-label="Animated journey of a solar tracker from a factory in China to a working plant">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8EC3F2"/><stop offset="1" stop-color="#E4F1FF"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D6CB5"/><stop offset="1" stop-color="#173F7A"/></linearGradient>
+    <linearGradient id="cell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D3B6E"/><stop offset="1" stop-color="#2D5CA8"/></linearGradient>
+    <g id="container"><rect width="64" height="26" rx="2" fill="#FF8200"/><path d="M8 3v20M16 3v20M24 3v20M32 3v20M40 3v20M48 3v20M56 3v20" stroke="#D96E00" stroke-width="2"/></g>
+    <g id="truck">
+      <use href="#container" x="0" y="-30"/>
+      <rect x="-4" y="-4" width="74" height="8" fill="#33435E"/>
+      <path d="M70 -30h22l12 14v20h-34z" fill="#0F377D"/><rect x="78" y="-26" width="12" height="9" fill="#BFD7F5"/>
+      <circle class="w" cx="12" cy="8" r="7" fill="#1B2433"/><circle class="w" cx="56" cy="8" r="7" fill="#1B2433"/><circle class="w" cx="92" cy="8" r="7" fill="#1B2433"/>
+    </g>
+  </defs>
+  <rect id="bg" width="960" height="540" fill="url(#sky)"/>
+  <g id="stage"></g>
+  <!-- caption -->
+  <g transform="translate(24,20)">
+    <rect width="560" height="74" rx="12" fill="#fff" fill-opacity=".94" stroke="#E6E9EF"/>
+    <text x="16" y="22" class="t" id="kicker">STEP 1 OF 8</text>
+    <text x="16" y="46" class="h" id="cap">—</text>
+    <text x="16" y="64" class="t" id="sub">—</text>
+  </g>
+  <!-- counters -->
+  <g transform="translate(600,20)">
+    <rect width="336" height="74" rx="12" fill="#0F377D"/>
+    <text x="16" y="22" class="t" fill="#C9D5EC" style="fill:#C9D5EC">DAYS SINCE ORDER</text>
+    <text x="16" y="56" class="n" id="day" style="fill:#fff">0</text>
+    <text x="170" y="22" class="t" style="fill:#C9D5EC">COST SO FAR (per Wp)</text>
+    <text x="170" y="56" class="n" id="cost" style="fill:#FF8200">0.0¢</text>
+  </g>
+</svg>
+<div class="chips" id="chips"></div>
+<div class="bar">
+  <button class="primary" id="play">❚❚ Pause</button>
+  <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="progress">
+  <button id="speed">1×</button>
+  <button id="restart">↺ Restart</button>
+</div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  let D = {}; try { D = JSON.parse(q.get("d") || "{}"); } catch (e) {}
+  D = Object.assign({ name: "Spain", port: "Valencia", nm: 8600, km: 600, tariff: 0, scene: "olive",
+    diesel_usd: 1.89, diesel_local: "1.73 EUR/L", vegetation: "Sparse: olive groves", terrain: "Rolling plains",
+    steps: [] }, D);
+  const DEF = [["Factory in China",48000,25],["Truck to Shanghai",450,3],["Ocean freight",5200,30],["Port & customs",800,5],
+    ["Import tariff",0,0],["Truck to site",3700,3],["Site preparation",4000,20],["Installation",18000,45],["Commissioning",2500,15]];
+  const steps = D.steps.length ? D.steps : DEF.map(s => ({ step: s[0], cost: s[1], days: s[2], detail: "" }));
+  const S = Object.fromEntries(steps.map(s => [s.step, s]));
+
+  // chapters of the "video" (tariff is shown inside the port chapter)
+  const CH = [
+    { id: "factory", title: "1 · Made in a factory in China", steps: ["Factory in China"],
+      sub: () => "Steel coils are cut, rolled into tubes and galvanised. Motors and controllers are assembled." },
+    { id: "truckcn", title: "2 · Loaded into containers", steps: ["Truck to Shanghai"],
+      sub: () => "~1.8 containers of steel per MWp travel by truck to the port of Shanghai." },
+    { id: "ocean", title: `3 · ${S["Ocean freight"].days} days at sea`, steps: ["Ocean freight"],
+      sub: () => `Shanghai → ${D.port}: ${D.nm.toLocaleString()} nautical miles by container ship.` },
+    { id: "port", title: `4 · Port of ${D.port} and customs`, steps: ["Port & customs", "Import tariff"],
+      sub: () => D.tariff > 0 ? `Import tariff on Chinese steel: ${D.tariff}% of the value. ${D.tariff_note || ""}` :
+                                "No import tariff on fabricated steel structures in the EU (0% MFN)." },
+    { id: "road", title: `5 · ${D.km} km by truck to the site`, steps: ["Truck to site"],
+      sub: () => `Diesel today: ${D.diesel_local} ($${D.diesel_usd.toFixed(2)}/L). Terrain: ${D.terrain}.` },
+    { id: "prep", title: "6 · Preparing the land", steps: ["Site preparation"],
+      sub: () => `Vegetation: ${D.vegetation}. The land is cleared and levelled.` },
+    { id: "install", title: "7 · Building the tracker rows", steps: ["Installation"],
+      sub: () => "Posts are hammered into the ground, then the torque tubes, drives and panels go on top." },
+    { id: "commission", title: "8 · Switched on: following the sun", steps: ["Commissioning"],
+      sub: () => "Controllers are calibrated and the plant is connected. First kWh!" },
+  ];
+  const DUR = 6; // seconds per chapter
+  const TOTAL = CH.length * DUR;
+  const totalDays = steps.reduce((a, s) => a + s.days, 0);
+  const totalCost = steps.reduce((a, s) => a + s.cost, 0);
+
+  // ------------------------------------------------------------------ helpers
+  const ns = "http://www.w3.org/2000/svg";
+  const stage = document.getElementById("stage");
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(ns, tag);
+    for (const k in attrs) { if (k === "text") e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); }
+    (parent || stage).appendChild(e); return e;
+  }
+  const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const VEG = {
+    olive: { ground: "#D2BE8E", far: "#B9C28A", tree: "#7A8F4E", density: 5, kind: "round" },
+    hills: { ground: "#9DBB6A", far: "#7FA45A", tree: "#3F6B33", density: 7, kind: "cypress" },
+    desert: { ground: "#E2C994", far: "#D6B57A", tree: "#7E8F55", density: 3, kind: "joshua" },
+    caatinga: { ground: "#C8A86E", far: "#8FA65A", tree: "#557A36", density: 14, kind: "bush" },
+    agave: { ground: "#CDB383", far: "#A9A36F", tree: "#6E9A7A", density: 6, kind: "agave" },
+  }[D.scene] || {};
+  function plant(x, y, s, g) {
+    g = g || stage; s = s || 1;
+    const c = VEG.tree;
+    if (VEG.kind === "cypress") { el("rect", { x: x - 2, y: y - 6 * s, width: 4, height: 6 * s, fill: "#5A4630" }, g);
+      el("ellipse", { cx: x, cy: y - 26 * s, rx: 8 * s, ry: 24 * s, fill: c }, g); }
+    else if (VEG.kind === "joshua") { el("path", { d: `M${x} ${y}v${-34 * s}M${x} ${y - 22 * s}l${-12 * s} ${-12 * s}M${x} ${y - 26 * s}l${10 * s} ${-14 * s}`,
+      stroke: "#7A6A4A", "stroke-width": 4 * s, fill: "none", "stroke-linecap": "round" }, g);
+      [[0, -36], [-12, -36], [10, -42]].forEach(p => el("circle", { cx: x + p[0] * s, cy: y + p[1] * s, r: 6 * s, fill: c }, g)); }
+    else if (VEG.kind === "agave") { for (let k = -2; k <= 2; k++) el("path", { d: `M${x} ${y}q${k * 6 * s} ${-20 * s} ${k * 12 * s} ${-28 * s}`,
+      stroke: c, "stroke-width": 5 * s, fill: "none", "stroke-linecap": "round" }, g); }
+    else if (VEG.kind === "bush") { [[-10, -8, 12], [6, -12, 14], [16, -6, 10]].forEach(p =>
+      el("circle", { cx: x + p[0] * s, cy: y + p[1] * s, r: p[2] * s, fill: c }, g)); }
+    else { el("rect", { x: x - 3 * s, y: y - 18 * s, width: 6 * s, height: 18 * s, fill: "#6B5434" }, g);
+      el("ellipse", { cx: x, cy: y - 26 * s, rx: 22 * s, ry: 14 * s, fill: c }, g); }
+  }
+  const groundY = 430;
+  function land(ground) {  // far hills in the country's colours + a few plants on the horizon
+    el("path", { d: "M0 360 Q160 300 340 345 T700 330 T960 340V540H0Z", fill: VEG.far, opacity: .8 });
+    for (let i = 0; i < 6; i++) plant(40 + i * 180, 352 - (i % 2) * 8, .6);
+    el("rect", { y: groundY - 40, width: 960, height: 150, fill: ground || VEG.ground });
+  }
+
+  // ------------------------------------------------------------------ scenes
+  const scenes = {
+    factory: { build() {
+        el("rect", { y: groundY, width: 960, height: 110, fill: "#B8BEC8" });
+        const f = el("g", { transform: "translate(120,250)" });
+        el("rect", { width: 420, height: 180, fill: "#E9ECF2", stroke: "#8C96A8" }, f);
+        el("path", { d: "M0 0l60-40v40l60-40v40l60-40v40l60-40v40l60-40v40l60-40v40l60-40v40", fill: "#C9D0DB", stroke: "#8C96A8" }, f);
+        el("rect", { x: 340, y: -120, width: 26, height: 120, fill: "#8C96A8" }, f);
+        el("text", { x: 20, y: 40, class: "l", text: "TRACKER FACTORY · CHINA" }, f);
+        el("rect", { x: 0, y: 150, width: 680, height: 14, fill: "#33435E" }, f);
+        this.coils = [0, 1, 2, 3].map(i => el("circle", { cy: 128, r: 20, fill: "#7D8899", stroke: "#5B6F8F", "stroke-width": 6 }, f));
+        this.tubes = el("g", {}, f);
+        this.smoke = [0, 1, 2].map(() => el("circle", { r: 14, fill: "#D5DBE5", opacity: .7 }, f));
+      },
+      draw(p) {
+        this.coils.forEach((c, i) => { const x = ((p * 3 + i / 4) % 1) * 420; c.setAttribute("cx", x);
+          c.setAttribute("r", x > 300 ? 6 : 20); c.setAttribute("opacity", x > 360 ? 0 : 1); });
+        const n = Math.floor(p * 10);
+        if (this.tubes.childNodes.length !== n) { this.tubes.innerHTML = "";
+          for (let i = 0; i < n; i++) el("rect", { x: 450 + (i % 5) * 4, y: 140 - Math.floor(i / 5) * 12 - (i % 5) * 2, width: 200, height: 10, rx: 5, fill: "#5B6F8F", stroke: "#fff" }, this.tubes); }
+        this.smoke.forEach((s, i) => { const k = (p * 2 + i / 3) % 1; s.setAttribute("cx", 353 + k * 40); s.setAttribute("cy", -130 - k * 80); s.setAttribute("opacity", .7 * (1 - k)); });
+      } },
+
+    truckcn: { build() {
+        el("rect", { y: groundY, width: 960, height: 110, fill: "#B8BEC8" });
+        el("rect", { y: groundY + 20, width: 960, height: 40, fill: "#5B6577" });
+        for (let i = 0; i < 12; i++) el("rect", { x: i * 90, y: groundY + 38, width: 40, height: 4, fill: "#fff" });
+        for (let i = 0; i < 6; i++) { const x = 700 + i * 40; el("rect", { x, y: groundY - 40 - (i % 2) * 28, width: 36, height: 26, fill: ["#0F377D", "#FF8200", "#56B4E9", "#CC79A7"][i % 4] }); }
+        el("text", { x: 700, y: groundY - 90, class: "l", text: "PORT OF SHANGHAI" });
+        this.t = el("use", { href: "#truck" });
+      },
+      draw(p) { this.t.setAttribute("transform", `translate(${-120 + ease(p) * 720},${groundY + 30})`); } },
+
+    ocean: { build() {
+        document.getElementById("bg").setAttribute("fill", "url(#sea)");
+        el("path", { d: "M0 120 Q80 90 150 140 T240 230 Q200 300 120 330 T0 360Z", fill: "#7FA45A", opacity: .9 });
+        el("text", { x: 40, y: 230, class: "l", style: "fill:#fff", text: "CHINA" });
+        el("path", { d: "M960 150 Q860 140 820 220 T860 380 Q920 420 960 400Z", fill: "#C8A86E", opacity: .9 });
+        el("text", { x: 850, y: 300, class: "l", style: "fill:#fff", text: D.name.toUpperCase() });
+        this.route = el("path", { d: "M200 220 C 380 420, 620 420, 830 290", fill: "none", stroke: "#fff", "stroke-dasharray": "6 8", "stroke-width": 2, opacity: .8 });
+        el("circle", { cx: 200, cy: 220, r: 6, fill: "#FF8200" }); el("text", { x: 150, y: 205, class: "t", style: "fill:#fff", text: "Shanghai" });
+        el("circle", { cx: 830, cy: 290, r: 6, fill: "#FF8200" }); el("text", { x: 790, y: 275, class: "t", style: "fill:#fff", text: D.port });
+        this.waves = el("g", { opacity: .35 });
+        for (let i = 0; i < 18; i++) el("path", { d: `M${(i * 137) % 960} ${140 + (i * 53) % 360}q10 -6 20 0t20 0`, stroke: "#fff", fill: "none", "stroke-width": 2 }, this.waves);
+        this.ship = el("g", {});
+        el("path", { d: "M-40 0h80l-12 16h-56z", fill: "#1B2433" }, this.ship);
+        [-30, -10, 10].forEach((x, i) => el("rect", { x, y: -14, width: 18, height: 14, fill: ["#FF8200", "#56B4E9", "#CC79A7"][i] }, this.ship));
+        el("rect", { x: 26, y: -22, width: 10, height: 22, fill: "#fff" }, this.ship);
+        this.nmTxt = el("text", { x: 480, y: 500, class: "l", "text-anchor": "middle", style: "fill:#fff;font-size:16px" });
+      },
+      draw(p) {
+        const L = this.route.getTotalLength(), pt = this.route.getPointAtLength(ease(p) * L);
+        this.ship.setAttribute("transform", `translate(${pt.x},${pt.y + Math.sin(p * 40) * 2})`);
+        this.waves.setAttribute("transform", `translate(${-p * 60},0)`);
+        this.nmTxt.textContent = `${Math.round(ease(p) * D.nm).toLocaleString()} of ${D.nm.toLocaleString()} nautical miles`;
+      } },
+
+    port: { build() {
+        el("rect", { y: 360, width: 420, height: 180, fill: "#2D6CB5" });
+        el("rect", { x: 420, y: groundY - 30, width: 540, height: 140, fill: "#B8BEC8" });
+        el("path", { d: "M40 340h300l-30 40h-240z", fill: "#1B2433" });
+        for (let i = 0; i < 5; i++) el("rect", { x: 70 + i * 50, y: 310, width: 46, height: 30, fill: ["#FF8200", "#56B4E9", "#CC79A7", "#0F377D", "#FF8200"][i] });
+        el("path", { d: "M330 400V150h20v250M120 160h470v14H120z", fill: "#FFB000" });
+        this.hook = el("g", {}); this.cable = el("line", { x1: 0, y1: 0, x2: 0, y2: 60, stroke: "#1B2433", "stroke-width": 2 }, this.hook);
+        this.box = el("use", { href: "#container", x: -32, y: 60 }, this.hook);
+        // customs booth + stamp
+        el("rect", { x: 700, y: groundY - 110, width: 140, height: 80, fill: "#fff", stroke: "#8C96A8" });
+        el("text", { x: 770, y: groundY - 85, class: "l", "text-anchor": "middle", text: "CUSTOMS" });
+        el("rect", { x: 700, y: groundY - 30, width: 6, height: 30, fill: "#8C96A8" });
+        this.barrier = el("rect", { x: 700, y: groundY - 34, width: 120, height: 6, fill: "#C0392B" });
+        const bad = D.tariff > 0;
+        this.stamp = el("g", { opacity: 0 });
+        el("rect", { x: -80, y: -34, width: 160, height: 68, rx: 8, fill: "none", stroke: bad ? "#C0392B" : "#1E8E5A", "stroke-width": 5 }, this.stamp);
+        el("text", { x: 0, y: -6, "text-anchor": "middle", class: "l", style: `fill:${bad ? "#C0392B" : "#1E8E5A"};font-size:14px`, text: "IMPORT TARIFF" }, this.stamp);
+        el("text", { x: 0, y: 24, "text-anchor": "middle", class: "n", style: `fill:${bad ? "#C0392B" : "#1E8E5A"};font-size:30px`, text: `${D.tariff}%` }, this.stamp);
+      },
+      draw(p) {
+        // lift from the ship, swing over the quay, lower onto the ground
+        const a = clamp(p / .55, 0, 1);
+        const up = clamp(a / .25, 0, 1), move = clamp((a - .25) / .45, 0, 1), down = clamp((a - .7) / .3, 0, 1);
+        const x = 200 + ease(move) * 340;
+        const y = 250 - 70 * ease(up) + 134 * ease(down);
+        this.hook.setAttribute("transform", `translate(${x},${y})`);
+        this.cable.setAttribute("y1", 174 - y);
+        const s = clamp((p - .55) / .2, 0, 1);
+        this.stamp.setAttribute("opacity", s);
+        this.stamp.setAttribute("transform", `translate(770,${groundY - 170}) rotate(${-10 + 10 * s}) scale(${1.6 - .6 * s})`);
+        this.barrier.setAttribute("transform", `rotate(${p > .85 ? -70 * clamp((p - .85) / .1, 0, 1) : 0} 703 ${groundY - 31})`);
+      } },
+
+    road: { build() {
+        el("path", { d: "M0 330 Q240 260 480 320 T960 300V540H0Z", fill: VEG.far });
+        el("rect", { y: groundY - 40, width: 960, height: 150, fill: VEG.ground });
+        el("rect", { y: groundY + 10, width: 960, height: 50, fill: "#5B6577" });
+        this.dash = el("g", {}); for (let i = 0; i < 14; i++) el("rect", { x: i * 80, y: groundY + 33, width: 40, height: 4, fill: "#fff" }, this.dash);
+        this.trees = el("g", {}); for (let i = 0; i < VEG.density + 4; i++) plant(i * (1100 / (VEG.density + 4)), groundY - 6 - (i % 3) * 8, .9 + (i % 2) * .3, this.trees);
+        this.t = el("use", { href: "#truck", transform: `translate(380,${groundY + 26})` });
+        // diesel pump
+        const g = el("g", { transform: "translate(70,300)" });
+        el("rect", { width: 220, height: 92, rx: 12, fill: "#fff", stroke: "#E6E9EF" }, g);
+        el("rect", { x: 14, y: 16, width: 34, height: 60, rx: 4, fill: "#FF8200" }, g);
+        el("rect", { x: 20, y: 22, width: 22, height: 14, fill: "#fff" }, g);
+        el("text", { x: 60, y: 30, class: "t", text: "DIESEL TODAY" }, g);
+        el("text", { x: 60, y: 56, class: "n", style: "font-size:20px", text: D.diesel_local }, g);
+        el("text", { x: 60, y: 76, class: "t", text: `= $${D.diesel_usd.toFixed(2)} per litre` }, g);
+        this.km = el("text", { x: 960 - 30, y: 330, "text-anchor": "end", class: "n" });
+        this.fuel = el("text", { x: 960 - 30, y: 352, "text-anchor": "end", class: "t" });
+      },
+      draw(p) {
+        this.trees.setAttribute("transform", `translate(${-((p * 900) % 1100)},0)`);
+        this.dash.setAttribute("transform", `translate(${-((p * 2400) % 80)},0)`);
+        this.t.setAttribute("transform", `translate(380,${groundY + 26 + Math.sin(p * 90) * 1.2})`);
+        this.km.textContent = `${Math.round(p * D.km)} km`;
+        const litres = p * D.km * 2 * 0.33 * (D.containers || 1.8);
+        this.fuel.textContent = `${Math.round(litres)} L of diesel per MWp · $${Math.round(litres * D.diesel_usd).toLocaleString()}`;
+      } },
+
+    prep: { build() {
+        land();
+        this.veg = []; const n = VEG.density * 3;
+        for (let i = 0; i < n; i++) { const g = el("g", {}); plant(60 + (i * 870 / n), groundY - 10 + (i % 3) * 18, .8 + (i % 2) * .2, g); this.veg.push([g, 60 + (i * 870 / n)]); }
+        this.dozer = el("g", {});
+        el("rect", { x: 0, y: -40, width: 90, height: 30, rx: 4, fill: "#FFB000" }, this.dozer);
+        el("rect", { x: 30, y: -66, width: 40, height: 28, fill: "#FFB000" }, this.dozer);
+        el("rect", { x: 36, y: -60, width: 24, height: 14, fill: "#BFD7F5" }, this.dozer);
+        el("rect", { x: -6, y: -10, width: 104, height: 22, rx: 11, fill: "#1B2433" }, this.dozer);
+        el("path", { d: "M92 -40l26 -6v44l-26 0z", fill: "#8C96A8" }, this.dozer);
+        el("text", { x: 480, y: 500, "text-anchor": "middle", class: "l", text: `${D.vegetation}` });
+      },
+      draw(p) {
+        const x = -120 + p * 1060;
+        this.dozer.setAttribute("transform", `translate(${x},${groundY + 30})`);
+        this.veg.forEach(([g, vx]) => g.setAttribute("opacity", vx < x + 110 ? 0 : 1));
+      } },
+
+    install: { build() {
+        land("#CDBB93");
+        this.rows = [];
+        for (let r = 0; r < 3; r++) { const y = 320 + r * 60, g = el("g", {}); const posts = [], panels = [];
+          for (let i = 0; i < 9; i++) { posts.push(el("rect", { x: 120 + i * 85, y, width: 8, height: 40, fill: "#5B6F8F", opacity: 0 }, g)); }
+          const tube = el("rect", { x: 118, y: y - 4, width: 700, height: 8, rx: 4, fill: "#5B6F8F", opacity: 0 }, g);
+          for (let i = 0; i < 16; i++) panels.push(el("rect", { x: 112 + i * 44, y: y - 18, width: 42, height: 14, fill: "url(#cell)", stroke: "#A9B4C4", opacity: 0 }, g));
+          this.rows.push({ posts, tube, panels }); }
+        this.hammer = el("g", {}); el("rect", { x: -10, y: -120, width: 20, height: 120, fill: "#FFB000" }, this.hammer);
+        el("rect", { x: -16, y: -40, width: 32, height: 18, fill: "#33435E" }, this.hammer);
+      },
+      draw(p) {
+        const total = this.rows.length * 9;
+        const a = clamp(p / .5, 0, 1), done = Math.floor(a * total);
+        this.rows.forEach((r, ri) => {
+          r.posts.forEach((e, i) => e.setAttribute("opacity", ri * 9 + i < done ? 1 : 0));
+          const b = clamp((p - .5 - ri * .05) / .15, 0, 1); r.tube.setAttribute("opacity", b);
+          const c = clamp((p - .65 - ri * .04) / .25, 0, 1);
+          r.panels.forEach((e, i) => e.setAttribute("opacity", i / r.panels.length < c ? 1 : 0));
+        });
+        const k = Math.min(done, total - 1), ri = Math.floor(k / 9), i = k % 9;
+        this.hammer.setAttribute("opacity", a < 1 ? 1 : 0);
+        this.hammer.setAttribute("transform", `translate(${124 + i * 85},${320 + ri * 60 - 6 * Math.abs(Math.sin(p * 120))})`);
+      } },
+
+    commission: { build() {
+        land("#CDBB93");
+        this.sun = el("circle", { r: 26, fill: "#FFD35C" });
+        this.rows = [];
+        for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
+          const g = el("g", { transform: `translate(${170 + i * 170},${330 + r * 55})` });
+          el("rect", { x: -3, y: 0, width: 6, height: 34, fill: "#5B6F8F" }, g);
+          const rot = el("g", {}, g); el("rect", { x: -70, y: -6, width: 140, height: 10, fill: "url(#cell)", stroke: "#A9B4C4" }, rot);
+          this.rows.push(rot); }
+        // grid line
+        el("path", { d: "M860 470V300l-20 30h40zM840 330h40M845 350h30", stroke: "#33435E", "stroke-width": 4, fill: "none" });
+        this.spark = el("path", { d: "M780 440 L860 320", stroke: "#FF8200", "stroke-width": 4, "stroke-dasharray": "6 10" });
+        this.banner = el("g", { opacity: 0, transform: "translate(480,200)" });
+        el("rect", { x: -200, y: -40, width: 400, height: 80, rx: 14, fill: "#FF8200" }, this.banner);
+        el("text", { x: 0, y: -6, "text-anchor": "middle", class: "h", style: "fill:#fff", text: "FIRST kWh!" }, this.banner);
+        this.sum = el("text", { x: 0, y: 22, "text-anchor": "middle", class: "l", style: "fill:#fff" }, this.banner);
+      },
+      draw(p) {
+        const x = 80 + p * 800, y = 300 - Math.sin(p * Math.PI) * 180;
+        this.sun.setAttribute("cx", x); this.sun.setAttribute("cy", y);
+        const ang = clamp((p - .5) * 120, -60, 60);
+        this.rows.forEach(r => r.setAttribute("transform", `rotate(${ang})`));
+        this.spark.setAttribute("stroke-dashoffset", -p * 400);
+        this.banner.setAttribute("opacity", clamp((p - .55) / .15, 0, 1));
+        this.sum.textContent = `${totalDays} days and ${(totalCost / 1e4).toFixed(1)}¢ per Wp, door to door`;
+      } },
+  };
+
+  // ------------------------------------------------------------------ player
+  let t = 0, playing = true, speed = 1, last = null, current = -1;
+  const chips = document.getElementById("chips");
+  CH.forEach((c, i) => { const b = document.createElement("button"); b.className = "chip"; b.textContent = c.title.split(" · ")[1] || c.title;
+    b.onclick = () => { t = i * DUR + 0.01; }; chips.appendChild(b); });
+
+  // cumulative day / cost at the end of each chapter
+  const chDays = CH.map(c => c.steps.reduce((a, s) => a + (S[s] ? S[s].days : 0), 0));
+  const chCost = CH.map(c => c.steps.reduce((a, s) => a + (S[s] ? S[s].cost : 0), 0));
+
+  function show(i) {
+    stage.innerHTML = ""; document.getElementById("bg").setAttribute("fill", "url(#sky)");
+    scenes[CH[i].id].build(); current = i;
+    document.getElementById("kicker").textContent = `STEP ${i + 1} OF ${CH.length} · ${D.name.toUpperCase()}`;
+    document.getElementById("cap").textContent = CH[i].title.replace(/^\d · /, "");
+    document.getElementById("sub").textContent = CH[i].sub();
+    [...chips.children].forEach((b, k) => b.className = "chip" + (k === i ? " active" : k < i ? " done" : ""));
+  }
+  function render() {
+    const i = Math.min(CH.length - 1, Math.floor(t / DUR)), p = (t - i * DUR) / DUR;
+    if (i !== current) show(i);
+    scenes[CH[i].id].draw(clamp(p, 0, 1));
+    const dBefore = chDays.slice(0, i).reduce((a, b) => a + b, 0), cBefore = chCost.slice(0, i).reduce((a, b) => a + b, 0);
+    document.getElementById("day").textContent = Math.round(dBefore + chDays[i] * p);
+    document.getElementById("cost").textContent = ((cBefore + chCost[i] * p) / 1e4).toFixed(1) + "¢";
+    document.getElementById("scrub").value = t / TOTAL;
+  }
+  function tick(ts) {
+    if (last == null) last = ts; const dt = (ts - last) / 1000; last = ts;
+    if (playing) { t += dt * speed; if (t >= TOTAL) { t = TOTAL - 0.001; playing = false; playBtn.textContent = "▶ Play"; } }
+    render(); requestAnimationFrame(tick);
+  }
+  const playBtn = document.getElementById("play");
+  playBtn.onclick = () => { if (t >= TOTAL - 0.01) t = 0; playing = !playing; playBtn.textContent = playing ? "❚❚ Pause" : "▶ Play"; };
+  document.getElementById("scrub").oninput = e => { t = parseFloat(e.target.value) * TOTAL; };
+  const speeds = [0.5, 1, 2]; let si = 1;
+  document.getElementById("speed").onclick = e => { si = (si + 1) % speeds.length; speed = speeds[si]; e.target.textContent = speed + "×"; };
+  document.getElementById("restart").onclick = () => { t = 0; playing = true; playBtn.textContent = "❚❚ Pause"; };
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
