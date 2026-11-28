@@ -25,8 +25,23 @@ def test_forecast_split_is_chronological():
 
 def test_all_course_models_train():
     cmp = ml.compare_models(_daily(), "ES")
-    assert set(cmp["model"]) == set(ml.MODELS.values()) | {"Naive: same day last week"}
+    assert set(cmp["model"]) == set(ml.MODELS.values()) | {"Naive: tomorrow = today"}
     assert (cmp["rmse"] >= 0).all()
+
+
+def test_weather_is_used_when_it_helps():
+    """A price driven by the wind: the validation step should pick the weather inputs."""
+    d = _daily(300)
+    rng = np.random.default_rng(7)
+    wind = rng.uniform(0, 40, len(d))
+    d["value"] = d["value"] - 2.0 * wind
+    weather = pd.DataFrame({"date": d["local_date"], "market": "ES", "wind": wind,
+                            "windcf": (wind / 43).clip(max=1) ** 3,
+                            "sun": 150.0 + rng.normal(0, 5, len(d)), "temp": 15.0 + rng.normal(0, 1, len(d))})
+    with_w = ml.train_forecast(d, "ES", "linear", weather)
+    without = ml.train_forecast(d, "ES", "linear")
+    assert with_w["uses_weather"] and not without["uses_weather"]
+    assert with_w["test"]["rmse"] < 0.5 * without["test"]["rmse"]
 
 
 def _conv(days=60):
@@ -54,3 +69,51 @@ def test_elbow_and_silhouette():
     el, sil = ml.elbow(X, 4), ml.silhouettes(X, 4)
     assert el["inertia"].is_monotonic_decreasing
     assert sil["k"].tolist() == [2, 3, 4]
+
+
+def _hourly_conv(days=10):
+    rows = []
+    for d in range(days):
+        for h in range(24):
+            price = 20.0 if 11 <= h <= 15 else (150.0 if 19 <= h <= 22 else 80.0)
+            rows.append(("ES", pd.Timestamp("2026-05-01") + pd.Timedelta(days=d), h, price + d))
+    return pd.DataFrame(rows, columns=["market", "local_date", "hour", "value"])
+
+
+def test_day_table_keeps_the_intraday_shape():
+    t = ml.day_table(_hourly_conv())
+    first = t.iloc[0]
+    assert first["mid"] == 20 and first["eve"] == 150 and first["pmax"] == 150 and first["pmin"] == 20
+    assert len(t) == 10
+
+
+def test_model_days_adds_only_older_history():
+    conv = _hourly_conv()
+    old = ml.day_table(conv.assign(local_date=conv["local_date"] - pd.Timedelta(days=5)))
+    days = ml.model_days(conv, old)
+    assert days["local_date"].is_unique and len(days) == 15  # 5 older days + 10 live days
+    assert days["local_date"].min() == pd.Timestamp("2026-04-26")
+
+
+def test_forecast_uses_yesterday_shape_when_available():
+    d = _daily(200)
+    d["mid"], d["eve"], d["pmax"], d["pmin"] = d["value"] - 30, d["value"] + 40, d["value"] + 60, d["value"] - 50
+    res = ml.train_forecast(d, "ES", "linear")
+    assert "mid_l1" in res["features"] and len(res["forecast"]) == 7
+
+
+def test_test_set_uses_the_day_before_forecast():
+    """With a perfect observed weather and a useless forecast, the test error must be the
+    forecast's: the model cannot see the real weather of the days it predicts."""
+    d = _daily(300)
+    rng = np.random.default_rng(3)
+    wind = rng.uniform(0, 40, len(d))
+    d["value"] = d["value"] - 2.0 * wind
+    weather = pd.DataFrame({"date": d["local_date"], "market": "ES", "wind": wind, "windcf": (wind / 43).clip(max=1) ** 3,
+                            "sun": 150.0, "temp": 15.0})
+    bad = weather.assign(wind=rng.uniform(0, 40, len(d)))      # forecast unrelated to the real wind
+    bad["windcf"] = (bad["wind"] / 43).clip(upper=1) ** 3
+    honest = ml.train_forecast(d, "ES", "linear", weather, bad)
+    cheating = ml.train_forecast(d, "ES", "linear", weather, weather)  # forecast == reality
+    assert honest["test_weather"] == "forecast published the day before"
+    assert honest["test"]["rmse"] > 2 * cheating["test"]["rmse"]

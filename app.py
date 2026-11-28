@@ -50,6 +50,9 @@ class Cache:
         self.profiles = store.load_profiles()
         self.diesel = store.load_diesel()
         self.trade = store.load_trade()
+        self.weather = store.load_weather()
+        self.model_history = store.load_model_history()
+        self.weather_d1 = store.load_dayahead()
         self.log = store.load_log()
         self._conv = {}
         self.version += 1
@@ -660,11 +663,11 @@ def course_highlights(_, tab="overview", focus="ES", window=365):
         return (no_update,) * 4
     fc = forecast_for(DATA, focus, "linear")
     km = clusters_for(DATA, window, 3)
-    gain = 1 - fc["test"]["mae"] / fc["naive"]["mae"]
-    fc_note = (f"Linear regression trained on {fc['n_train']} days and tested on the latest {fc['n_test']}: "
-               f"its error is {abs(gain):.0%} {'lower' if gain > 0 else 'higher'} than the naive rule "
-               f"(MAE {fc['test']['mae']:,.1f} vs {fc['naive']['mae']:,.1f} $/MWh). A developer can use it to "
-               "plan maintenance or battery cycles around next week's prices.")
+    gain = 1 - fc["test"]["rmse"] / fc["naive"]["rmse"]
+    fc_note = (f"Linear regression with past prices, calendar and weather, tested on the latest {fc['n_test']} days: "
+               f"its error is {abs(gain):.0%} {'lower' if gain > 0 else 'higher'} than the naive rule 'tomorrow = "
+               f"today' (RMSE {fc['test']['rmse']:,.1f} vs {fc['naive']['rmse']:,.1f} $/MWh). A developer can use "
+               "it to plan maintenance or battery cycles around next week's prices.")
     share = km["share"]
     first = km["info"].iloc[0]
     s = share[(share["market"] == focus) & (share["type"] == first["name"])]["share"]

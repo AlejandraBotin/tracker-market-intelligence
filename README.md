@@ -67,7 +67,7 @@ was stable, and from then on it is deployed automatically on every push.
 | 🧪 Iteration 1 · first prototype (local) | Oct 2026 | Dash prototype: PV additions by segment, attach rates, retrofit, regional prices, daily ECB / steel / REE data and panel forecasts on illustrative data |
 | 🔁 Iteration 2 · investor focus (local) | Nov 2026 | Refocus on the equity story: live power prices in five markets, tracker value model (capture price, payback, NPV), brand design, tests |
 | 🔁 Iteration 3 · explain and extend (local) | Nov 2026 | Animated explainers, batteries and curtailment, supply chain (China, tariffs, live diesel), four tracker designs, REST API, Madrid time |
-| 🎓 Iteration 4 · course alignment | 28 Nov 2026 | Showcase material grouped in one tab; every other tab rebuilt with only the course methods (Dash callbacks with Button + State, Plotly charts from class, scikit-learn regression and K-Means) |
+| 🎓 Iteration 4 · course alignment | 28 Nov 2026 | Showcase material grouped in one tab; every other tab rebuilt with only the course methods (Dash callbacks with Button + State, Plotly charts from class, scikit-learn regression and K-Means). Forecast improved with weather inputs, a validation set to tune each model and a stronger naive benchmark |
 | 🚀 Release | 28 Nov 2026 | Code pushed to GitHub in blocks, CI tests on every push, deployed on Render |
 | 🎤 Presentation | 30 Nov 2026 | Live demo of the deployed app |
 | ⏭️ Next steps | — | Market size by segment (utility-scale additions × attach rate + retrofit) from the original proposal, upload of the team's Excel/CSV, PostgreSQL storage, more markets (e.g. Chile, which needs an API key) |
@@ -89,6 +89,7 @@ Plus: 💱 ECB exchange rates, 🔩 steel & aluminium futures and listed tracker
 |---|---|
 | ⛽ Diesel at the pump | 🇪🇸 Ministry for Energy (live, ~11,000 stations) · 🇮🇹 MIMIT (daily) · 🇺🇸 EIA (weekly) · 🇧🇷 ANP (weekly) · 🇲🇽 CRE (daily, ~10,000 stations) |
 | 🇨🇳 Imports from China | UN Comtrade: steel structures (HS 7308), aluminium structures (HS 7610), PV modules (HS 854143) |
+| 🌦️ Weather for the price forecast | Open-Meteo: observed (ERA5 archive), forecast published the day before (previous runs) and latest forecast of wind, solar radiation and temperature at wind farms, solar plants and cities of each market (14 points in Spain) |
 | 🛃 Tariffs on Chinese steel | Indicative rates, Nov-2026: US Section 232 + 301, EU steel regulation 2026/1384, Mexico non-FTA decree, Brazil Gecex quotas (editable scenario in the app) |
 
 ## 🖥️ What the app shows
@@ -100,7 +101,7 @@ The app has **one showcase tab** and **five course tabs**.
 | ★ **Investment case** | The thesis in one line and a KPI card per market; animated explainers (fixed-tilt vs tracker day with real prices, X-ray of the parts, the four tracker designs, door-to-door journey from China); supply chain (landed cost, tariffs, live diesel, imports from China, steel / FX / peers); batteries and curtailment; and **"Course models at work"**, which reuses the forecast and K-Means results of the course tabs | Material from a **work project**, used to explain a complex industry (SVG + JavaScript animations, custom Plotly charts) |
 | **Power prices** | Daily prices by market (Checklist + "Show" button), hourly price distribution (box plot), midday vs evening prices (overlaid histograms), price by hour vs solar output (subplots), month × hour heatmap, price bands of the solar hours (donut) and `describe()` statistics | Course methods only |
 | **Tracker value** | Capture price fixed vs tracker, where the extra revenue comes from, NPV and payback per market and an economics table; assumptions in dropdowns applied with a "Calculate" button | Course methods only |
-| **Price forecast** | Tomorrow's price from past prices and the calendar: `train_test_split` (latest 20% of days as test), linear regression / ElasticNet / random forest, RMSE · MAE · MAPE · R² on train and test, naive benchmark, 7-day forecast | Course methods only |
+| **Price forecast** | The next day's price from past prices, the calendar and the weather: `train_test_split` into train / validation / test, linear regression / ElasticNet (with `StandardScaler`) / random forest, RMSE · MAE · MAPE · R² on train and test, naive benchmark "tomorrow = today", 7-day forecast | Course methods only |
 | **Types of day** | K-Means on the 24-hour price shape of every day: elbow method, silhouette score, the typical shape of each type and how often each market has it | Course methods only |
 | **Data & API** | Which course method is used where, source status, methodology, market definitions and the REST API | Course methods only |
 
@@ -114,7 +115,7 @@ Global controls (dropdowns): currency (USD / EUR / local), analysis window (30 d
 | `2_app_visualizaciones/2_Introduccion_a_Dash.py`, `3_Callbacks_componentes_core.py` | Layout with `html` components and CSS; `dcc.Graph`, `dcc.Dropdown`, `dcc.Checklist`; `@app.callback` with `Input` / `Output` / `State` and a button to apply |
 | `2_app_visualizaciones/1_Visualizaciones_interactivas.ipynb` | `go.Scatter`, `go.Bar` (grouped, stacked, horizontal), `go.Histogram` (overlaid), `go.Box`, `go.Pie` (donut), `go.Heatmap`, `make_subplots` |
 | `1_Introduccion_Python/5_lectura_de_datos.ipynb` + pandas exercises | `pd.read_csv`, `groupby`, `agg`, `pivot_table`, `value_counts`, `describe`, `shift` |
-| `1_Introduccion_Python/6_modelos_machine_learning.ipynb` | `train_test_split`, `LinearRegression`, `ElasticNet`, `RandomForestRegressor`, RMSE / MAE / MAPE / R², `KMeans`, elbow method, `silhouette_score` |
+| `1_Introduccion_Python/6_modelos_machine_learning.ipynb` and exams | `train_test_split`, `LinearRegression`, `ElasticNet`, `RandomForestRegressor`, `StandardScaler` + `Pipeline`, RMSE / MAE / MAPE / R², `KMeans`, elbow method, `silhouette_score` |
 | `3_despliegue_apps/2_creacion_api_rest` | REST API with Flask-RESTful (`Api`, `Resource`, `reqparse`, `abort`) |
 | `3_despliegue_apps/1_despliegue_apps_render` | `server = app.server`, gunicorn, `Procfile`, `render.yaml`, `runtime.txt` |
 | `2_app_visualizaciones/0_entornos_y_git` | Virtual environment, Git and GitHub |
@@ -146,11 +147,26 @@ design with the highest NPV in each market (all figures indicative, in `src/conf
    Only a share of the simulated energy gain is counted (default 85%) for backtracking and shading.
 5. **Value per Wp** = present value of the extra revenue over the asset life at the chosen WACC,
    compared with the tracker's cost premium → NPV, payback and IRR.
-6. **Forecast** (course models): X = price 1, 2 and 7 days before, average of the last 7 days,
-   weekday, weekend and month; y = daily average price. `train_test_split(shuffle=False)` keeps the
-   latest 20% of days as test. Linear regression, ElasticNet and random forest are compared on
-   RMSE, MAE, MAPE and R² with a naive benchmark (same weekday last week); the 7-day forecast is
-   built day by day.
+6. **Forecast** (course models):
+   - X = past prices (1-7 and 14 days before, averages of the last 7 and 28 days), **yesterday's
+     intraday shape** (midday and evening price, maximum, minimum), calendar (one 0/1 column per
+     weekday, month) and the **weather of the day** (wind at 100 m and a wind-power factor, solar
+     radiation, temperature, their change vs the day before and vs last week, heating / cooling
+     degrees; Open-Meteo, averaged over wind farms, solar plants and cities of each market, 14 points
+     in Spain).
+   - **Weather without hindsight:** the model learns with the observed weather, but validation and
+     test use the **forecast published the day before** (Open-Meteo previous runs, from 2024), which
+     is what a trader knows when tomorrow's price is set; the next 7 days use the latest forecast.
+   - Training uses **daily history since 2023** where it could be downloaded
+     (`python update_data.py --model-history`, kept in `data/model_history_daily.csv`).
+   - y = the day's average price **minus the average of the last 7 days** (the model learns how much a
+     day differs from last week; the average is added back to get the price).
+   - `train_test_split(shuffle=False)` keeps the latest 75 days as **test**; the last 20% of the
+     training days are a **validation** set that chooses the inputs (with or without weather) and the
+     hyper-parameter (ElasticNet `alpha`, random forest `min_samples_leaf`). ElasticNet runs in a
+     `Pipeline` with `StandardScaler`.
+   - Metrics on train and test: RMSE, MAE, MAPE and R², against the naive rule "tomorrow = today".
+     The 7-day forecast is built day by day.
 7. **Curtailment & batteries**: solar output in hours with price ≤ 0 counts as curtailed. A battery
    makes one cycle per day (charge in the cheapest hours, sell in the priciest); the co-located case
    (25 MW / 100 MWh per 100 MWp) first absorbs zero-price solar.
@@ -226,6 +242,7 @@ Update the data by hand:
 python update_data.py            # incremental (last 14 days)
 python update_data.py --full     # full 13-month history
 python update_data.py --profiles # also refresh the PVGIS solar profiles
+python update_data.py --model-history   # one-off: daily prices since 2023 to train the forecast
 ```
 
 Tests: `pytest -q`

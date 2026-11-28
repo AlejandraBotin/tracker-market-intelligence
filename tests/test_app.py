@@ -40,7 +40,7 @@ def test_course_tabs():
                                         DEFAULTS["wacc"], DEFAULTS["life"], 0, DEFAULTS["gain_realised"])
     assert len(out) == 5
     for key in ("linear", "elasticnet", "forest"):
-        assert len(_callback("f-kpis.children")(1, 1, "MX", key)) == 5
+        assert len(_callback("f-kpis.children")(1, 1, "MX", key)) == 6
     for k in (2, 3, 6):
         assert len(_callback("k-elbow.figure")(1, 1, 365, "ES", k)) == 7
     assert len(_callback("d-sources.children")(1, "data")) == 2
