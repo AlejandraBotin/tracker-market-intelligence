@@ -1,0 +1,16 @@
+run_at,source,status,rows,message
+2026-11-28T14:02:12+00:00,prices_ES,ok,9649,
+2026-11-28T14:02:12+00:00,prices_IT,error,0,https://api.energy-charts.info/price failed after 3 attempts: HTTP 429
+2026-11-28T14:02:12+00:00,prices_US,ok,9624,
+2026-11-28T14:02:12+00:00,prices_BR,ok,9531,
+2026-11-28T14:02:12+00:00,prices_MX,ok,9624,
+2026-11-28T14:02:12+00:00,fx_ecb,ok,280,
+2026-11-28T14:02:12+00:00,drivers_yahoo,ok,1375,
+2026-11-28T14:02:12+00:00,solar_pvgis,ok,2880,
+2026-11-28T14:08:21+00:00,prices_IT,ok,9649,
+2026-11-28T14:08:21+00:00,fx_ecb,ok,280,
+2026-11-28T14:08:21+00:00,drivers_yahoo,ok,1375,
+2026-11-28T14:11:45+00:00,prices_MX,ok,9624,
+2026-11-28T14:11:45+00:00,fx_ecb,ok,280,
+2026-11-28T14:11:45+00:00,drivers_yahoo,ok,1375,
+2026-11-28T14:11:45+00:00,solar_pvgis,ok,2880,
