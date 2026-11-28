@@ -221,5 +221,103 @@ def fetch_solar_profiles() -> pd.DataFrame:
     return res[["market", "kind", "month", "hour", "p"]]
 
 
+# =========================================================================== diesel
+# Retail diesel price per litre in local currency. Trucks move every tracker from the port
+# to the site, so this feeds the door-to-door cost. Each source is official and free.
+LITRES_PER_GALLON = 3.78541
+
+
+def diesel_spain() -> pd.DataFrame:
+    """Average 'Gasóleo A' price over ~11,000 Spanish stations, live (Ministry for Energy)."""
+    url = ("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/"
+           "PreciosCarburantes/EstacionesTerrestres/")
+    # The ministry's server uses a TLS setup that Python's OpenSSL rejects; curl_cffi (shipped
+    # with yfinance) negotiates it like a browser does.
+    from curl_cffi import requests as creq
+
+    js = creq.get(url, headers={"Accept": "application/json"}, impersonate="chrome", timeout=120).json()
+    vals = [float(x["Precio Gasoleo A"].replace(",", ".")) for x in js["ListaEESSPrecio"]
+            if x.get("Precio Gasoleo A")]
+    day = pd.to_datetime(js["Fecha"], dayfirst=True).normalize()
+    return pd.DataFrame({"date": [day], "market": "ES", "price": [sum(vals) / len(vals)]})
+
+
+def diesel_italy() -> pd.DataFrame:
+    """Average self-service 'Gasolio' price over Italian stations, daily (MIMIT open data)."""
+    raw = _get("https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv").text
+    first, body = raw.split("\n", 1)
+    df = pd.read_csv(io.StringIO(body), sep="|")
+    g = df[(df["descCarburante"] == "Gasolio") & (df["isSelf"] == 1)]["prezzo"]
+    g = g[(g > 0.5) & (g < 5)]  # drop obvious typos
+    day = pd.to_datetime(first.replace("Estrazione del", "").strip())
+    return pd.DataFrame({"date": [day], "market": "IT", "price": [g.mean()]})
+
+
+def diesel_us() -> pd.DataFrame:
+    """US average retail No.2 diesel, weekly (EIA), converted from USD/gallon to USD/litre."""
+    raw = _get("https://www.eia.gov/dnav/pet/hist_xls/EMD_EPD2D_PTE_NUS_DPGw.xls").content
+    df = pd.read_excel(io.BytesIO(raw), sheet_name="Data 1", skiprows=2)
+    df.columns = ["date", "price"]
+    df = df.dropna().tail(110)  # ~2 years of weeks
+    return pd.DataFrame({"date": pd.to_datetime(df["date"]), "market": "US",
+                         "price": df["price"].astype(float) / LITRES_PER_GALLON})
+
+
+def diesel_brazil() -> pd.DataFrame:
+    """Average 'Diesel S10' price from the ANP weekly survey (last 4 weeks), BRL/litre."""
+    url = ("https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/"
+           "shpc/qus/ultimas-4-semanas-diesel-gnv.csv")
+    df = pd.read_csv(io.BytesIO(_get(url).content), sep=";", encoding="utf-8-sig", decimal=",")
+    df = df[df["Produto"] == "DIESEL S10"]
+    df["date"] = pd.to_datetime(df["Data da Coleta"], dayfirst=True)
+    week = df["date"].dt.to_period("W-SAT").dt.end_time.dt.normalize()
+    out = df.groupby(week)["Valor de Venda"].mean().reset_index()
+    out.columns = ["date", "price"]
+    out["market"] = "BR"
+    return out
+
+
+def diesel_mexico() -> pd.DataFrame:
+    """Average diesel price over ~10,000 Mexican stations reported to the CRE, MXN/litre."""
+    import xml.etree.ElementTree as ET
+
+    raw = _get("https://publicacionexterna.azurewebsites.net/publicaciones/prices").content
+    root = ET.fromstring(raw)
+    vals = [float(p.text) for p in root.iter("gas_price") if p.get("type") == "diesel" and p.text]
+    vals = [v for v in vals if 10 < v < 60]
+    day = pd.Timestamp(utc_today())
+    return pd.DataFrame({"date": [day], "market": "MX", "price": [sum(vals) / len(vals)]})
+
+
+DIESEL_FETCHERS = {"ES": diesel_spain, "IT": diesel_italy, "US": diesel_us,
+                   "BR": diesel_brazil, "MX": diesel_mexico}
+
+
+# =========================================================================== trade with China
+COMTRADE_CODES = {"ES": 724, "IT": 380, "US": 842, "BR": 76, "MX": 484}
+HS_CODES = {
+    "7308": "Steel structures (tracker tubes, piles, frames)",
+    "7610": "Aluminium structures (rails, frames)",
+    "854143": "Solar PV modules",
+}
+
+
+def fetch_china_trade(years=(2022, 2023, 2024)) -> pd.DataFrame:
+    """Imports from China and from the world, by market and product (UN Comtrade, USD)."""
+    url = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
+    rev = {v: k for k, v in COMTRADE_CODES.items()}
+    rows = []
+    for year in years:  # the free preview API accepts one period per call
+        params = {"reporterCode": ",".join(map(str, COMTRADE_CODES.values())), "period": year,
+                  "partnerCode": "156,0", "cmdCode": ",".join(HS_CODES), "flowCode": "M"}
+        js = _get(url, params, pause=5).json()
+        for r in js.get("data", []):
+            rows.append({"market": rev[r["reporterCode"]], "year": r["refYear"], "hs": str(r["cmdCode"]),
+                         "partner": "China" if r["partnerCode"] == 156 else "World",
+                         "value_usd": r["primaryValue"], "kg": r.get("netWgt")})
+        time.sleep(2)
+    return pd.DataFrame(rows)
+
+
 def utc_today() -> date:
     return datetime.now(timezone.utc).date()

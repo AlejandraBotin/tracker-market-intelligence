@@ -15,6 +15,8 @@ FX_FILE = DATA_DIR / "fx_daily.csv"
 DRIVERS_FILE = DATA_DIR / "drivers_daily.csv"
 PROFILES_FILE = DATA_DIR / "solar_profiles.csv"
 LOG_FILE = DATA_DIR / "update_log.csv"
+DIESEL_FILE = DATA_DIR / "diesel.csv"
+TRADE_FILE = DATA_DIR / "china_trade.csv"
 
 HISTORY_DAYS = 400        # first download: a bit more than one year of hourly prices
 REFRESH_DAYS = 14         # each update re-downloads the last two weeks (revisions) and replaces them

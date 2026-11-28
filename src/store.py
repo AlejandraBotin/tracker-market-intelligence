@@ -15,8 +15,8 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from . import etl
-from .config import (DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES, PRICES_FILE,
-                     PROFILES_FILE, REFRESH_DAYS)
+from .config import (DIESEL_FILE, DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES,
+                     PRICES_FILE, PROFILES_FILE, REFRESH_DAYS, TRADE_FILE)
 
 _lock = threading.Lock()
 
@@ -45,6 +45,18 @@ def load_drivers() -> pd.DataFrame:
 
 def load_profiles() -> pd.DataFrame:
     return pd.read_csv(PROFILES_FILE)
+
+
+def load_diesel() -> pd.DataFrame:
+    if not DIESEL_FILE.exists():
+        return pd.DataFrame(columns=["date", "market", "price"])
+    return pd.read_csv(DIESEL_FILE, parse_dates=["date"])
+
+
+def load_trade() -> pd.DataFrame:
+    if not TRADE_FILE.exists():
+        return pd.DataFrame(columns=["market", "year", "hs", "partner", "value_usd", "kg"])
+    return pd.read_csv(TRADE_FILE, dtype={"hs": str})
 
 
 def load_log() -> pd.DataFrame:
@@ -137,6 +149,29 @@ def update_all(full: bool = False, markets: list[str] | None = None,
             record("drivers_yahoo", "ok", len(dr_new))
         except Exception as exc:  # noqa: BLE001
             record("drivers_yahoo", "error", 0, exc)
+
+        # Diesel: one source per country; history accumulates run after run.
+        diesel = load_diesel()
+        for code, fetch in etl.DIESEL_FETCHERS.items():
+            try:
+                new = fetch()
+                new["price"] = new["price"].astype(float).round(4)
+                diesel = _upsert(diesel, new, ["market", "date"])
+                record(f"diesel_{code}", "ok", len(new))
+            except Exception as exc:  # noqa: BLE001
+                record(f"diesel_{code}", "error", 0, exc)
+        diesel.to_csv(DIESEL_FILE, index=False)
+
+        # Annual trade statistics: refreshed with the static data or when missing.
+        if with_profiles or full or not TRADE_FILE.exists():
+            try:
+                trade = etl.fetch_china_trade()
+                if trade.empty:
+                    raise RuntimeError("Comtrade returned no rows")
+                trade.to_csv(TRADE_FILE, index=False)
+                record("trade_comtrade", "ok", len(trade))
+            except Exception as exc:  # noqa: BLE001
+                record("trade_comtrade", "error", 0, exc)
 
         # Solar profiles change only if the sites change: downloaded on demand.
         if with_profiles or not PROFILES_FILE.exists():
