@@ -71,8 +71,22 @@ Plus: 💱 ECB exchange rates, 🔩 steel & aluminium futures and listed tracker
 | **Supply chain & China** 🚢 | Cost of a tracker made in China delivered and installed, by step (materials, freight, tariff, trucking, installation), timeline from order to first kWh, live diesel prices, share of imports from China, tariff scenarios, and market drivers (steel, aluminium, FX, listed peers) |
 | **Data & method** | Live status of every source, methodology and market definitions |
 
-Global controls: currency (USD / EUR / local), analysis window (30 days / 90 days / 12 months)
-and focus market.
+Global controls: currency (USD / EUR / local), analysis window (30 days / 90 days / 12 months),
+**tracker design** and focus market.
+
+### 🔧 Tracker designs
+
+| Design | What it is | Strength | Weakness |
+|---|---|---|---|
+| **1P single-row** | One panel in portrait per row, one motor per row | Follows uneven ground; a failure stops one row | Most motors per MW |
+| **1P dual-row** | One motor turns two neighbouring rows | Half the motors | Both rows need similar ground |
+| **Multi-row (linked)** | One central motor + driveshaft moves 10-30 rows | Fewest motors | Needs flat land; one failure stops a block |
+| **2P** | Two panels in portrait on one tube | ~Half the posts per MW (rocky soils), no tube shadow on bifacial rear | More wind load, work at height, earthworks on slopes |
+
+Each design changes the structure premium, posts and motors per MWp, steel, installation
+(posts × ground hardness, work at height, earthworks above 3% slope) and a small energy factor;
+linked designs are only allowed where the typical slope is below their limit. The app flags the
+design with the highest NPV in each market (all figures indicative, in `src/config.py`).
 
 ## 📐 Methodology
 
@@ -156,9 +170,10 @@ src/store.py            storage, incremental updates, update log
 src/model.py            capture prices, tracker economics, forecast
 src/battery.py          battery arbitrage and curtailment
 src/supply.py           door-to-door cost and timeline
+src/designs.py          1P single-row / 1P dual-row / multi-row / 2P comparison
 src/graphics.py         Plotly figures with the brand template
 assets/style.css        styling
-assets/anim/            animated scenes (tracker, door-to-door journey, battery), fed with live data
+assets/anim/            animated scenes (tracker, four designs, door-to-door journey, battery), fed with live data
 data/                   versioned data snapshot
 tests/                  pytest (model + app smoke tests)
 .github/workflows/      CI tests and daily data update
