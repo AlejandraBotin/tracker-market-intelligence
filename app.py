@@ -51,11 +51,18 @@ class Cache:
         ok = self.log[self.log["status"] == "ok"] if not self.log.empty else self.log
         if ok.empty:
             return "never"
-        ts = pd.to_datetime(ok["run_at"].max(), utc=True)
-        return f"{ts:%d %b %Y, %H:%M} UTC"
+        return madrid(ok["run_at"].max())
 
 
 DATA = Cache()
+
+APP_TZ = "Europe/Madrid"  # times are shown in Spanish peninsular time (CET in winter, CEST in summer)
+
+
+def madrid(ts, fmt: str = "%d %b %Y, %H:%M") -> str:
+    """Format any timestamp (stored in UTC) in Madrid time, e.g. '28 Nov 2026, 15:30 CET'."""
+    t = pd.to_datetime(ts, utc=True).tz_convert(APP_TZ)
+    return f"{t.strftime(fmt)} {t.tzname()}"
 
 
 def run_update():
@@ -150,6 +157,7 @@ header = html.Header([
     ], className="brand"),
     html.Div([
         html.Div([html.Span(className="live-dot"), html.Span("LIVE DATA")], className="live"),
+        html.Div(id="clock", className="clock-now"),
         html.Div(id="last-update", className="last-update"),
         html.Button("Refresh now", id="btn-refresh", className="btn-ghost"),
     ], className="header-right"),
@@ -432,7 +440,7 @@ app.layout = html.Div([
 
 # =========================================================================== callbacks
 @app.callback(Output("version", "data"), Output("last-update", "children"),
-              Output("btn-refresh", "children"),
+              Output("btn-refresh", "children"), Output("clock", "children"),
               Input("tick", "n_intervals"), Input("btn-refresh", "n_clicks"), State("version", "data"))
 def poll(_, clicks, current):
     """Every minute: has the background update produced new data? Also handles 'Refresh now'."""
@@ -440,7 +448,8 @@ def poll(_, clicks, current):
         threading.Thread(target=run_update, daemon=True).start()
     label = "Updating…" if DATA.updating else "Refresh now"
     text = f"Updated {DATA.last_update()}"
-    return (DATA.version if DATA.version != current else no_update), text, label
+    now = madrid(pd.Timestamp.now(tz="UTC"), "%a %d %b, %H:%M")
+    return (DATA.version if DATA.version != current else no_update), text, label, f"🕒 Madrid {now}"
 
 
 @app.callback(Output("headline", "children"), Output("kpi-cards", "children"),
@@ -861,16 +870,16 @@ def method_tab(_, tab="method"):
             status, when, msg = "—", "—", ""
         else:
             last = runs.iloc[-1]
-            status, when, msg = last["status"], last["run_at"][:16].replace("T", " "), last["message"]
+            status, when, msg = last["status"], madrid(last["run_at"]), last["message"]
         latest = ""
         if src.startswith("prices_") and src[7:] in getattr(last_point, "index", []):
-            latest = f"{last_point[src[7:]]:%d %b %Y %H:%M} UTC"
+            latest = madrid(last_point[src[7:]])
         badge = html.Span("● OK" if status == "ok" else ("● Error" if status == "error" else status),
                           className=f"badge {'ok' if status == 'ok' else 'err' if status == 'error' else ''}")
         rows.append(html.Tr([html.Td(label), html.Td(badge), html.Td(when), html.Td(latest),
                              html.Td(str(msg) if str(msg) != "nan" else "", className="msg")]))
     src_tbl = html.Table([html.Thead(html.Tr([html.Th(h) for h in
-                          ["Source", "Status", "Last run (UTC)", "Latest price hour", "Message"]])),
+                          ["Source", "Status", "Last run (Madrid time)", "Latest price hour (Madrid time)", "Message"]])),
                           html.Tbody(rows)], className="tbl")
     mrows = [html.Tr([html.Td(f"{m['flag']} {m['name']}"), html.Td(m["zone"]), html.Td(m["currency"]),
                       html.Td(m["site"]["label"])]) for m in MARKETS.values()]

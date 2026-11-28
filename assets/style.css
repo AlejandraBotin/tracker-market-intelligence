@@ -224,3 +224,4 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
   .kpi-grid.kpi-4 { grid-template-columns: 1fr 1fr; }
 }
 .anim-designs { aspect-ratio: 960 / 700; }
+.clock-now { color: white; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
