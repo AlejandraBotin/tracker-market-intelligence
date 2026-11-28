@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A battery's day</title>
+<style>
+  :root { --navy:#0F377D; --orange:#FF8200; --ink:#1B2433; --muted:#5B6577; --grid:#E6E9EF; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:#fff; font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); }
+  svg { display:block; width:100%; height:auto; border-radius:12px; }
+  .bar { display:flex; align-items:center; gap:10px; padding:10px 4px 2px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; font-size:13px; border-radius:8px; border:1px solid var(--grid);
+           background:#fff; color:var(--navy); padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--navy); color:#fff; border-color:var(--navy); min-width:84px; }
+  input[type=range] { flex:1; min-width:160px; accent-color: var(--orange); }
+  .clock { font-variant-numeric: tabular-nums; font-weight:700; color:var(--navy); min-width:52px; }
+  .t { font-size:12px; fill:var(--muted); } .l { font-size:13px; font-weight:600; fill:var(--ink); }
+  .n { font-size:22px; font-weight:700; fill:var(--ink); font-variant-numeric: tabular-nums; }
+  .flow { fill:none; stroke-width:5; stroke-linecap:round; stroke-dasharray:2 14; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 960 540" aria-label="Animated day of a solar plant with a battery">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop id="s0" offset="0" stop-color="#8EC3F2"/><stop id="s1" offset="1" stop-color="#E4F1FF"/></linearGradient>
+    <linearGradient id="cell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D3B6E"/><stop offset="1" stop-color="#2D5CA8"/></linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <circle id="sun" r="24" fill="#FFD35C"/>
+  <rect y="400" width="960" height="140" fill="#CDBB93"/>
+  <!-- solar plant -->
+  <g id="plant"></g>
+  <text x="170" y="470" text-anchor="middle" class="l">100 MWp SOLAR + TRACKERS</text>
+  <!-- battery -->
+  <g transform="translate(430,270)">
+    <rect width="120" height="130" rx="10" fill="#fff" stroke="#33435E" stroke-width="3"/>
+    <rect x="44" y="-12" width="32" height="14" rx="3" fill="#33435E"/>
+    <rect id="fill" x="10" y="120" width="100" height="0" rx="4" fill="#1E9E6A"/>
+    <text id="soc" x="60" y="72" text-anchor="middle" class="n">0%</text>
+  </g>
+  <text x="490" y="470" text-anchor="middle" class="l">BATTERY 25 MW × 4 h</text>
+  <!-- city / grid -->
+  <g id="city" transform="translate(760,250)"></g>
+  <text x="820" y="470" text-anchor="middle" class="l">GRID · HOMES & INDUSTRY</text>
+  <!-- flows -->
+  <path id="fSolarGrid" class="flow" d="M250 300 C 450 180, 600 180, 760 300" stroke="#FFB000"/>
+  <path id="fSolarBat" class="flow" d="M260 340 C 330 330, 380 330, 430 330" stroke="#1E9E6A"/>
+  <path id="fBatGrid" class="flow" d="M550 330 C 620 330, 680 330, 760 330" stroke="#FF8200"/>
+  <g id="waste" opacity="0"><text x="170" y="230" text-anchor="middle" class="l" style="fill:#C0392B">⚠ PRICE ≤ 0 · ENERGY WASTED</text></g>
+  <!-- price box -->
+  <g transform="translate(24,16)">
+    <rect width="330" height="96" rx="10" fill="#fff" fill-opacity=".94" stroke="#E6E9EF"/>
+    <text x="12" y="20" class="t" id="ptitle">POWER PRICE</text>
+    <g id="pbars"></g>
+    <text x="318" y="20" text-anchor="end" class="l" id="pnow">—</text>
+  </g>
+  <!-- status -->
+  <g transform="translate(374,16)">
+    <rect width="562" height="96" rx="10" fill="#0F377D"/>
+    <text x="16" y="24" class="t" style="fill:#C9D5EC">WHAT THE BATTERY IS DOING</text>
+    <text x="16" y="56" class="n" id="act" style="fill:#fff">—</text>
+    <text x="16" y="80" class="t" id="why" style="fill:#C9D5EC">—</text>
+    <text x="400" y="24" class="t" style="fill:#C9D5EC">EARNED TODAY</text>
+    <text x="400" y="56" class="n" id="cash" style="fill:#FF8200">$0</text>
+    <text x="400" y="80" class="t" id="saved" style="fill:#C9D5EC">0 MWh saved</text>
+  </g>
+</svg>
+<div class="bar">
+  <button class="primary" id="play">❚❚ Pause</button>
+  <span class="clock" id="clock">00:00</span>
+  <input type="range" id="scrub" min="0" max="24" step="0.01" value="0" aria-label="time of day">
+  <button id="speed">1×</button>
+</div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  let D = {}; try { D = JSON.parse(q.get("d") || "{}"); } catch (e) {}
+  const P = D.p || [120,110,100,95,95,100,120,140,130,90,60,40,35,35,38,45,60,90,130,165,170,160,150,135];
+  const T = D.t || [0,0,0,0,0,0,0,110,370,480,530,530,530,530,540,540,510,390,280,160,20,0,0,0];
+  const Z = D.z || P.map(v => v <= 0.5 ? 1 : 0);
+  const A = D.a || P.map(() => "idle");
+  const unit = D.unit || "USD/MWh", name = D.name || "Spain";
+  const MW = 25, MWH = 100, RTE = (D.rte || 88) / 100;
+  document.getElementById("ptitle").textContent = `${name.toUpperCase()} · AVERAGE PRICE BY HOUR (${unit})`;
+
+  const ns = "http://www.w3.org/2000/svg";
+  const el = (tag, a, p) => { const e = document.createElementNS(ns, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+  // plant rows
+  const plantG = document.getElementById("plant"); const rows = [];
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) {
+    const g = el("g", { transform: `translate(${90 + i * 80},${330 + r * 26})` }, plantG);
+    el("rect", { x: -2, y: 0, width: 4, height: 30, fill: "#5B6F8F" }, g);
+    const rot = el("g", {}, g); el("rect", { x: -32, y: -4, width: 64, height: 8, fill: "url(#cell)", stroke: "#A9B4C4" }, rot); rows.push(rot);
+  }
+  // city
+  const city = document.getElementById("city"); const wins = [];
+  [[0, 80, 40], [46, 120, 36], [88, 60, 44], [136, 100, 34]].forEach(([x, h, w]) => {
+    el("rect", { x, y: 150 - h, width: w, height: h, fill: "#33435E" }, city);
+    for (let yy = 150 - h + 8; yy < 140; yy += 16) for (let xx = x + 6; xx < x + w - 8; xx += 12) wins.push(el("rect", { x: xx, y: yy, width: 6, height: 8, fill: "#FFD35C" }, city));
+  });
+  // price bars
+  const pb = document.getElementById("pbars");
+  const pmax = Math.max(...P.map(Math.abs), 1);
+  const bars = P.map((v, i) => el("rect", { x: 12 + i * 13, y: 86 - Math.max(v, 0) / pmax * 56, width: 10, height: Math.max(2, Math.abs(v) / pmax * 56),
+    fill: A[i] === "charge" ? "#1E9E6A" : A[i] === "discharge" ? "#FF8200" : "#C9D5EC", rx: 2 }, pb));
+
+  // simulate the day hour by hour (state of charge, cash, curtailed energy saved)
+  const sim = []; let soc = 0, cash = 0, saved = 0;
+  const nCh = A.filter(a => a === "charge").length || 4, nDis = A.filter(a => a === "discharge").length || 4;
+  for (let i = 0; i < 24; i++) {
+    sim.push({ soc, cash, saved });
+    if (A[i] === "charge") { const e = Math.min(MW, MWH - soc, MWH / nCh); soc += e; cash -= e * P[i];
+      saved += Math.min(e, (T[i] * 0.1) * Z[i]); }
+    else if (A[i] === "discharge") { const e = Math.min(MW, soc, MWH / nDis); soc -= e; cash += e * RTE * P[i]; }
+  }
+  sim.push({ soc, cash, saved });
+
+  let h = 0, playing = true, speed = 1, last = null;
+  const fmt = v => (Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + "k" : v.toFixed(0));
+  function render() {
+    const i = Math.min(23, Math.floor(h)), f = h - i;
+    const a = sim[i], b = sim[i + 1];
+    const soc = a.soc + (b.soc - a.soc) * f, cash = a.cash + (b.cash - a.cash) * f, saved = a.saved + (b.saved - a.saved) * f;
+    // sky + sun from the solar profile
+    const gen = T[i] / 650;
+    const on = T.map(v => v > 1), rise = on.indexOf(true) - .5, set = 24 - on.slice().reverse().indexOf(true) + .5;
+    const sf = (h - rise) / (set - rise);
+    const sun = document.getElementById("sun");
+    if (sf > 0 && sf < 1) { sun.style.display = ""; sun.setAttribute("cx", 60 + sf * 840); sun.setAttribute("cy", 380 - Math.sin(Math.PI * sf) * 250); }
+    else sun.style.display = "none";
+    const day = sf > 0 && sf < 1 ? Math.sin(Math.PI * sf) : 0;
+    document.getElementById("s0").setAttribute("stop-color", day > 0 ? `rgb(${Math.round(40 + 100 * day)},${Math.round(70 + 125 * day)},${Math.round(130 + 112 * day)})` : "#14244A");
+    document.getElementById("s1").setAttribute("stop-color", day > 0 ? "#E4F1FF" : "#2C3E6B");
+    const ang = sf > 0 && sf < 1 ? Math.max(-60, Math.min(60, (sf - .5) * 180)) : 0;
+    rows.forEach(r => r.setAttribute("transform", `rotate(${ang})`));
+    wins.forEach((w, k) => w.setAttribute("opacity", day > .3 ? .15 : (k % 3 ? 1 : .5)));
+
+    // battery fill
+    const lvl = soc / MWH;
+    document.getElementById("fill").setAttribute("y", 120 - lvl * 110); document.getElementById("fill").setAttribute("height", lvl * 110);
+    document.getElementById("soc").textContent = Math.round(lvl * 100) + "%";
+    // flows
+    const act = A[i], curt = Z[i] > .3 && gen > .05;
+    const show = (id, v) => { const e = document.getElementById(id); e.style.opacity = v ? 1 : .08; e.setAttribute("stroke-dashoffset", -h * 400); };
+    show("fSolarGrid", gen > .05 && !curt); show("fSolarBat", act === "charge"); show("fBatGrid", act === "discharge");
+    document.getElementById("waste").setAttribute("opacity", curt && act !== "charge" ? 1 : 0);
+    const txt = { charge: ["CHARGING", `Cheap hour (${P[i].toFixed(0)}): store energy${curt ? " that would be wasted" : ""}`],
+                  discharge: ["SELLING", `Expensive hour (${P[i].toFixed(0)}): sell the stored energy`],
+                  idle: ["WAITING", gen > .05 ? "Solar goes straight to the grid" : "Waiting for a better price"] }[act];
+    document.getElementById("act").textContent = txt[0]; document.getElementById("why").textContent = txt[1];
+    document.getElementById("cash").textContent = (cash < 0 ? "-$" : "$") + fmt(Math.abs(cash));
+    document.getElementById("saved").textContent = `${saved.toFixed(0)} MWh of zero-price solar saved`;
+    bars.forEach((r, k) => r.setAttribute("stroke", k === i ? "#1B2433" : "none"));
+    document.getElementById("pnow").textContent = `${P[i].toFixed(0)}`;
+    const hh = Math.floor(h), mm = Math.floor((h % 1) * 60);
+    document.getElementById("clock").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    document.getElementById("scrub").value = h;
+  }
+  function tick(ts) { if (last == null) last = ts; const dt = (ts - last) / 1000; last = ts;
+    if (playing) { h += dt * speed * 0.9; if (h >= 24) h = 0; } render(); requestAnimationFrame(tick); }
+  const pbtn = document.getElementById("play");
+  pbtn.onclick = () => { playing = !playing; pbtn.textContent = playing ? "❚❚ Pause" : "▶ Play"; };
+  document.getElementById("scrub").oninput = e => { h = Math.min(23.99, parseFloat(e.target.value)); };
+  const sp = [0.5, 1, 2, 4]; let si = 1;
+  document.getElementById("speed").onclick = e => { si = (si + 1) % sp.length; speed = sp[si]; e.target.textContent = speed + "×"; };
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
