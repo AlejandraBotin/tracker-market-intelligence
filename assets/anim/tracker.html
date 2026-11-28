@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a tracker works</title>
+<style>
+  :root { --navy:#0F377D; --orange:#FF8200; --ink:#1B2433; --muted:#5B6577; --grid:#E6E9EF;
+          --steel:#5B6F8F; --alu:#A9B4C4; --elec:#FF8200; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:#fff; font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); }
+  .wrap { position:relative; width:100%; }
+  svg { display:block; width:100%; height:auto; border-radius:12px; }
+  .bar { display:flex; align-items:center; gap:10px; padding:10px 4px 2px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; font-size:13px; border-radius:8px; border:1px solid var(--grid);
+           background:#fff; color:var(--navy); padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--navy); color:#fff; border-color:var(--navy); min-width:84px; }
+  button.on { background:var(--orange); color:#fff; border-color:var(--orange); }
+  input[type=range] { flex:1; min-width:160px; accent-color: var(--orange); }
+  .clock { font-variant-numeric: tabular-nums; font-weight:700; color:var(--navy); min-width:52px; }
+  .lbl { font-size:12px; fill:var(--ink); font-weight:600; }
+  .small { font-size:11px; fill:var(--muted); }
+  .big { font-size:22px; font-weight:700; }
+  .part { cursor:pointer; transition: opacity .2s; }
+  .xray .part { opacity:.95; }
+  .callout { opacity:0; transition: opacity .3s; pointer-events:none; }
+  .xray .callout { opacity:1; }
+  .tip { position:absolute; display:none; background:#fff; border:1px solid var(--grid); border-radius:10px;
+         padding:10px 12px; font-size:12px; max-width:260px; box-shadow:0 6px 24px rgba(15,55,125,.15); }
+  .tip b { color:var(--navy); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; color:#fff; font-size:11px; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+<svg id="svg" viewBox="0 0 960 560" aria-label="Animated comparison of a fixed-tilt panel and a solar tracker">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop id="skyTop" offset="0" stop-color="#7FB7F0"/><stop id="skyBot" offset="1" stop-color="#DDEEFF"/>
+    </linearGradient>
+    <radialGradient id="sunG"><stop offset="0" stop-color="#FFF3C4"/><stop offset=".45" stop-color="#FFC24D"/>
+      <stop offset="1" stop-color="#FF8200" stop-opacity="0"/></radialGradient>
+    <linearGradient id="cell" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1D3B6E"/>
+      <stop offset=".5" stop-color="#2D5CA8"/><stop offset="1" stop-color="#1D3B6E"/></linearGradient>
+    <pattern id="grid" width="16" height="10" patternUnits="userSpaceOnUse">
+      <rect width="16" height="10" fill="url(#cell)"/><path d="M16 0V10M0 10H16" stroke="#8FB0E0" stroke-width=".6"/></pattern>
+  </defs>
+  <rect width="960" height="420" fill="url(#sky)"/>
+  <g id="stars" opacity="0"></g>
+  <g id="sun"><circle r="58" fill="url(#sunG)"/><circle r="22" fill="#FFD35C"/></g>
+  <path id="arc" d="" fill="none" stroke="#fff" stroke-dasharray="4 6" stroke-opacity=".6"/>
+  <!-- ground -->
+  <rect y="400" width="960" height="160" fill="#C9B48A"/>
+  <rect y="400" width="960" height="14" fill="#B49C6E"/>
+  <g id="scenery"></g>
+  <!-- rays -->
+  <line id="rayF" stroke="#FFD35C" stroke-width="3" stroke-dasharray="2 8"/>
+  <line id="rayT" stroke="#FFD35C" stroke-width="3" stroke-dasharray="2 8"/>
+
+  <!-- FIXED TILT -->
+  <g transform="translate(250,0)">
+    <rect x="-6" y="340" width="12" height="66" fill="#5B6F8F"/>
+    <rect x="-80" y="356" width="8" height="50" fill="#5B6F8F"/><rect x="72" y="356" width="8" height="50" fill="#5B6F8F"/>
+    <g id="fixedPanel"><rect x="-120" y="330" width="240" height="16" fill="url(#grid)" stroke="#A9B4C4" stroke-width="3" rx="2"/></g>
+    <rect id="glowF" x="-120" y="326" width="240" height="24" fill="#FFD35C" opacity="0" rx="4"/>
+    <text x="0" y="440" text-anchor="middle" class="lbl">FIXED-TILT</text>
+    <text x="0" y="456" text-anchor="middle" class="small">always faces south</text>
+  </g>
+
+  <!-- TRACKER -->
+  <g transform="translate(680,0)" id="tracker">
+    <rect class="part" data-part="piles" x="-8" y="332" width="16" height="74" fill="#5B6F8F"/>
+    <rect x="-8" y="406" width="16" height="40" fill="#5B6F8F" opacity=".35" stroke="#5B6F8F" stroke-dasharray="3 3"/>
+    <g class="part" data-part="controller"><rect x="14" y="368" width="26" height="20" rx="3" fill="#FF8200"/>
+      <line x1="34" y1="368" x2="34" y2="356" stroke="#1B2433" stroke-width="2"/><circle cx="34" cy="354" r="3" fill="#1B2433"/></g>
+    <rect class="part" data-part="drive" x="-24" y="338" width="16" height="22" rx="3" fill="#33435E"/>
+    <line class="part" data-part="damper" x1="-6" y1="384" x2="-70" y2="330" stroke="#33435E" stroke-width="4" id="damper"/>
+    <g id="trackerRot">
+      <rect class="part" data-part="purlins" x="-110" y="-8" width="220" height="6" fill="#5B6F8F"/>
+      <rect class="part" data-part="module" x="-130" y="-24" width="260" height="16" fill="url(#grid)" stroke="#A9B4C4" stroke-width="3" rx="2"/>
+      <rect class="part" data-part="clamps" x="-68" y="-27" width="8" height="6" fill="#A9B4C4" stroke="#7D8899"/>
+      <rect class="part" data-part="clamps" x="60" y="-27" width="8" height="6" fill="#A9B4C4" stroke="#7D8899"/>
+      <rect id="glowT" x="-130" y="-28" width="260" height="24" fill="#FFD35C" opacity="0" rx="4"/>
+    </g>
+    <circle class="part" data-part="bearing" cx="0" cy="332" r="13" fill="#7D8899" stroke="#33435E" stroke-width="2"/>
+    <circle class="part" data-part="tube" cx="0" cy="332" r="7" fill="#5B6F8F" stroke="#fff" stroke-width="1.5"/>
+    <text x="0" y="470" text-anchor="middle" class="lbl">SINGLE-AXIS TRACKER</text>
+    <text x="0" y="486" text-anchor="middle" class="small">turns east → west with the sun</text>
+    <!-- x-ray callouts -->
+    <g class="callout" font-size="11">
+      <g><line x1="-130" y1="300" x2="-200" y2="250" stroke="#A9B4C4"/><text x="-205" y="246" text-anchor="end" class="lbl">Solar panel · aluminium frame</text></g>
+      <g><line x1="0" y1="332" x2="-200" y2="292" stroke="#5B6F8F"/><text x="-205" y="290" text-anchor="end" class="lbl">Torque tube · steel</text></g>
+      <g><line x1="-16" y1="350" x2="-200" y2="330" stroke="#33435E"/><text x="-205" y="334" text-anchor="end" class="lbl">Slew drive + motor · steel</text></g>
+      <g><line x1="-50" y1="345" x2="-200" y2="372" stroke="#33435E"/><text x="-205" y="376" text-anchor="end" class="lbl">Damper · steel</text></g>
+      <g><line x1="8" y1="420" x2="150" y2="440" stroke="#5B6F8F"/><text x="154" y="444" class="lbl">Post (pile) · steel, 1.5-3 m deep</text></g>
+      <g><line x1="40" y1="378" x2="150" y2="395" stroke="#FF8200"/><text x="154" y="399" class="lbl">Controller + sun sensor · electronics</text></g>
+      <g><line x1="13" y1="330" x2="150" y2="352" stroke="#7D8899"/><text x="154" y="356" class="lbl">Bearing · steel + polymer</text></g>
+      <g><line x1="64" y1="300" x2="150" y2="270" stroke="#A9B4C4"/><text x="154" y="268" class="lbl">Clamps · aluminium</text></g>
+      <g><line x1="100" y1="318" x2="150" y2="310" stroke="#5B6F8F"/><text x="154" y="314" class="lbl">Rails (purlins) · steel</text></g>
+    </g>
+  </g>
+
+  <!-- dashboard -->
+  <g transform="translate(24,500)">
+    <rect width="912" height="52" rx="10" fill="#fff" stroke="#E6E9EF"/>
+    <text x="16" y="21" class="small">100 MWp PLANT · TODAY SO FAR</text>
+    <text x="16" y="42" class="lbl" id="title">—</text>
+    <g transform="translate(300,0)">
+      <rect x="0" y="12" width="10" height="10" fill="#8C96A8"/><text x="16" y="21" class="small">Fixed-tilt</text>
+      <text x="16" y="42" class="lbl" id="eF">0 MWh · $0</text>
+    </g>
+    <g transform="translate(500,0)">
+      <rect x="0" y="12" width="10" height="10" fill="#FF8200"/><text x="16" y="21" class="small">Tracker</text>
+      <text x="16" y="42" class="lbl" id="eT">0 MWh · $0</text>
+    </g>
+    <g transform="translate(700,0)">
+      <text x="0" y="21" class="small">TRACKER ADVANTAGE</text>
+      <text x="0" y="42" class="lbl" id="adv" fill="#FF8200">—</text>
+    </g>
+  </g>
+  <!-- price strip -->
+  <g transform="translate(24,16)">
+    <rect width="300" height="86" rx="10" fill="#fff" fill-opacity=".92" stroke="#E6E9EF"/>
+    <text x="12" y="18" class="small" id="ptitle">POWER PRICE BY HOUR</text>
+    <path id="pline" fill="none" stroke="#0F377D" stroke-width="2"/>
+    <circle id="pdot" r="5" fill="#FF8200" stroke="#fff" stroke-width="2"/>
+    <text x="288" y="18" text-anchor="end" class="lbl" id="pnow">—</text>
+  </g>
+</svg>
+<div class="tip" id="tip"></div>
+</div>
+<div class="bar">
+  <button class="primary" id="play">❚❚ Pause</button>
+  <span class="clock" id="clock">06:00</span>
+  <input type="range" id="scrub" min="0" max="24" step="0.01" value="6" aria-label="time of day">
+  <button id="speed">1×</button>
+  <button id="xray">🔍 X-ray: show the parts</button>
+</div>
+<script>
+(function () {
+  // ------------------------------------------------------------------ data from the app
+  const q = new URLSearchParams(location.search);
+  let D = {};
+  try { D = JSON.parse(q.get("d") || "{}"); } catch (e) {}
+  const P = D.p || [60,55,52,50,50,55,70,90,80,55,35,25,20,20,22,30,50,80,120,140,130,110,90,70];
+  const F = D.f || [0,0,0,0,0,0,10,80,250,420,560,640,680,670,620,520,380,220,80,10,0,0,0,0,0];
+  const T = D.t || [0,0,0,0,0,0,90,320,470,550,600,630,640,640,630,610,560,470,300,90,0,0,0,0,0];
+  const unit = D.unit || "USD/MWh";
+  const name = D.name || "Spain";
+  document.getElementById("title").textContent = name + " · average day, real prices";
+  document.getElementById("ptitle").textContent = "POWER PRICE BY HOUR (" + unit + ")";
+
+  const PARTS = {
+    module: ["Solar panel", "Glass + aluminium frame", "alu", "Turns sunlight into electricity. The tracker holds it and points it at the sun."],
+    clamps: ["Module clamps", "Aluminium", "alu", "Fix each panel to the rails."],
+    purlins: ["Rails (purlins)", "Galvanised steel", "steel", "Cross-beams between the tube and the panels."],
+    tube: ["Torque tube", "Galvanised steel", "steel", "The steel spine that rotates the whole row (often 80-100 m long)."],
+    bearing: ["Bearing", "Steel + polymer", "steel", "Lets the tube turn smoothly on each post."],
+    piles: ["Post (pile)", "Galvanised steel", "steel", "Driven 1.5-3 m into the ground. The heaviest part: ~16 t per MWp."],
+    drive: ["Slew drive + motor", "Steel gear + motor", "steel", "The muscle: turns the row a few degrees every few minutes."],
+    damper: ["Damper", "Steel + hydraulic", "steel", "Shock absorber against wind gusts."],
+    controller: ["Controller + sensor", "Electronics", "elec", "The brain: knows where the sun is; lays the row flat in storms."],
+  };
+  const COL = { steel: "#5B6F8F", alu: "#A9B4C4", elec: "#FF8200" };
+
+  // ------------------------------------------------------------------ geometry
+  const on = T.map(v => v > 1);
+  const rise = Math.max(0, on.indexOf(true) - 0.5);
+  const set = Math.min(24, 24 - on.slice().reverse().indexOf(true) + 0.5);
+  const sunAt = h => {
+    const f = (h - rise) / (set - rise);
+    if (f < 0 || f > 1) return null;
+    return { x: 80 + f * 800, y: 400 - 300 * Math.sin(Math.PI * f), f };
+  };
+  let d = ""; for (let i = 0; i <= 40; i++) { const s = sunAt(rise + (set - rise) * i / 40); d += (i ? "L" : "M") + s.x + " " + s.y; }
+  document.getElementById("arc").setAttribute("d", d);
+
+  // price sparkline
+  const pmin = Math.min(...P, 0), pmax = Math.max(...P, 1);
+  const px = h => 12 + h / 23 * 276, py = v => 76 - (v - pmin) / (pmax - pmin) * 48;
+  document.getElementById("pline").setAttribute("d", P.map((v, i) => (i ? "L" : "M") + px(i) + " " + py(v)).join(""));
+
+  // scenery: a few bushes / trees according to the market
+  const scene = D.scene || "olive";
+  const sc = document.getElementById("scenery");
+  const ns = "http://www.w3.org/2000/svg";
+  const add = (tag, attrs, parent) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || sc).appendChild(e); return e; };
+  const trees = { olive: "#7A8F4E", hills: "#4F7A3A", desert: "#8C9A5B", caatinga: "#5E7D3C", agave: "#6E9A7A" };
+  [40, 120, 470, 880, 930].forEach((x, i) => {
+    const c = trees[scene] || "#7A8F4E";
+    if (scene === "desert" || scene === "agave") {
+      add("rect", { x: x - 3, y: 360 + i * 4, width: 6, height: 44 - i * 4, fill: c, rx: 3 });
+      add("rect", { x: x - 14, y: 372 + i * 4, width: 6, height: 18, fill: c, rx: 3 });
+      add("rect", { x: x + 8, y: 368 + i * 4, width: 6, height: 20, fill: c, rx: 3 });
+    } else {
+      add("rect", { x: x - 3, y: 380, width: 6, height: 24, fill: "#6B5434" });
+      add("ellipse", { cx: x, cy: 372, rx: scene === "hills" ? 10 : 22, ry: scene === "hills" ? 30 : 16, fill: c });
+    }
+  });
+
+  // ------------------------------------------------------------------ state
+  let h = 6, playing = true, speed = 1, last = null;
+  const plant = 0.1; // 100 MWp: W/kWp * 100,000 kWp = W ... -> MW = W/kWp * 0.1
+  function integrate(upTo) {
+    let ef = 0, et = 0, rf = 0, rt = 0;
+    for (let i = 0; i < 24; i++) {
+      const w = Math.max(0, Math.min(1, upTo - i));
+      if (w <= 0) break;
+      ef += F[i] * plant * w; et += T[i] * plant * w;
+      rf += F[i] * plant * w * P[i]; rt += T[i] * plant * w * P[i];
+    }
+    return { ef, et, rf, rt };
+  }
+  const fmt = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + "k" : v.toFixed(0));
+
+  function render() {
+    const s = sunAt(h);
+    const sun = document.getElementById("sun");
+    const day = s ? Math.sin(Math.PI * s.f) : 0;
+    // sky colour: night -> dawn -> day
+    const lerp = (a, b, t) => Math.round(a + (b - a) * t);
+    const top = s ? [lerp(255, 127, Math.min(1, day * 2.5)), lerp(170, 183, Math.min(1, day * 2.5)), lerp(120, 240, Math.min(1, day * 2.5))] : [16, 30, 66];
+    const bot = s ? [255, lerp(205, 238, day), lerp(160, 255, day)] : [40, 60, 110];
+    document.getElementById("skyTop").setAttribute("stop-color", `rgb(${top})`);
+    document.getElementById("skyBot").setAttribute("stop-color", `rgb(${bot})`);
+    sun.style.display = s ? "" : "none";
+    if (s) sun.setAttribute("transform", `translate(${s.x},${s.y})`);
+
+    // tracker follows the sun (±60°), fixed panel stays
+    const ang = s ? Math.max(-60, Math.min(60, (s.f - 0.5) * 180)) : 0;
+    document.getElementById("trackerRot").setAttribute("transform", `translate(0,332) rotate(${ang})`);
+    // damper end follows a point of the rotating rail: rotate (-70,-4) around the tube axis
+    const rad = ang * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
+    document.getElementById("damper").setAttribute("x2", (-70 * c + 4 * sn).toFixed(1));
+    document.getElementById("damper").setAttribute("y2", (332 - 70 * sn - 4 * c).toFixed(1));
+
+    const i = Math.min(23, Math.floor(h));
+    const fNow = F[i] / 1000, tNow = T[i] / 1000;
+    document.getElementById("glowF").setAttribute("opacity", (fNow * 0.6).toFixed(2));
+    document.getElementById("glowT").setAttribute("opacity", (tNow * 0.6).toFixed(2));
+    ["rayF", "rayT"].forEach((id, k) => {
+      const r = document.getElementById(id);
+      if (!s) { r.setAttribute("opacity", 0); return; }
+      r.setAttribute("x1", s.x); r.setAttribute("y1", s.y);
+      r.setAttribute("x2", k ? 680 : 250); r.setAttribute("y2", k ? 320 : 336);
+      r.setAttribute("opacity", (k ? tNow : fNow).toFixed(2));
+    });
+
+    const acc = integrate(h);
+    document.getElementById("eF").textContent = `${fmt(acc.ef)} MWh · $${fmt(acc.rf)}`;
+    document.getElementById("eT").textContent = `${fmt(acc.et)} MWh · $${fmt(acc.rt)}`;
+    const ge = acc.ef > 0 ? acc.et / acc.ef - 1 : 0, gr = acc.rf > 0 ? acc.rt / acc.rf - 1 : 0;
+    // only compare once the fixed plant has produced a meaningful share of its day
+    const dayF = F.reduce((a, b) => a + b, 0) * plant;
+    document.getElementById("adv").textContent = acc.ef > 0.15 * dayF
+      ? `+${(ge * 100).toFixed(0)}% energy · +${(gr * 100).toFixed(0)}% revenue`
+      : (acc.et > 0 ? "tracker already producing, fixed barely started" : "waiting for the sun…");
+
+    document.getElementById("pdot").setAttribute("cx", px(h > 23 ? 23 : h));
+    const pv = P[i] + (P[Math.min(23, i + 1)] - P[i]) * (h - i);
+    document.getElementById("pdot").setAttribute("cy", py(pv));
+    document.getElementById("pnow").textContent = pv.toFixed(0) + " " + unit.split("/")[0];
+
+    const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
+    document.getElementById("clock").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    document.getElementById("scrub").value = h;
+  }
+
+  function tick(ts) {
+    if (last == null) last = ts;
+    const dt = (ts - last) / 1000; last = ts;
+    if (playing) { h += dt * speed * 0.9; if (h >= 24) h = 4; }
+    render();
+    requestAnimationFrame(tick);
+  }
+
+  // ------------------------------------------------------------------ controls
+  const playBtn = document.getElementById("play");
+  playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? "❚❚ Pause" : "▶ Play"; };
+  document.getElementById("scrub").oninput = e => { h = parseFloat(e.target.value); };
+  const speeds = [0.5, 1, 2, 4]; let si = 1;
+  document.getElementById("speed").onclick = e => { si = (si + 1) % speeds.length; speed = speeds[si]; e.target.textContent = speed + "×"; };
+  const xr = document.getElementById("xray");
+  xr.onclick = () => { const w = document.getElementById("svg"); w.classList.toggle("xray"); xr.classList.toggle("on"); };
+
+  // hover cards for every part
+  const tip = document.getElementById("tip");
+  document.querySelectorAll(".part").forEach(el => {
+    el.addEventListener("mousemove", ev => {
+      const p = PARTS[el.dataset.part]; if (!p) return;
+      tip.innerHTML = `<b>${p[0]}</b> <span class="pill" style="background:${COL[p[2]]}">${p[1]}</span><br>${p[3]}`;
+      const r = document.getElementById("wrap").getBoundingClientRect();
+      tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - 270) + "px";
+      tip.style.top = (ev.clientY - r.top + 14) + "px"; tip.style.display = "block";
+    });
+    el.addEventListener("mouseleave", () => tip.style.display = "none");
+  });
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
