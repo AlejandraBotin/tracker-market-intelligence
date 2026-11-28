@@ -69,22 +69,24 @@
 
   <!-- TRACKER -->
   <g transform="translate(680,0)" id="tracker">
-    <rect class="part" data-part="piles" x="-8" y="332" width="16" height="74" fill="#5B6F8F"/>
+    <rect class="part" data-part="piles" id="pile" x="-8" y="332" width="16" height="74" fill="#5B6F8F"/>
     <rect x="-8" y="406" width="16" height="40" fill="#5B6F8F" opacity=".35" stroke="#5B6F8F" stroke-dasharray="3 3"/>
+    <g id="lift">
     <g class="part" data-part="controller"><rect x="14" y="368" width="26" height="20" rx="3" fill="#FF8200"/>
       <line x1="34" y1="368" x2="34" y2="356" stroke="#1B2433" stroke-width="2"/><circle cx="34" cy="354" r="3" fill="#1B2433"/></g>
     <rect class="part" data-part="drive" x="-24" y="338" width="16" height="22" rx="3" fill="#33435E"/>
     <line class="part" data-part="damper" x1="-6" y1="384" x2="-70" y2="330" stroke="#33435E" stroke-width="4" id="damper"/>
     <g id="trackerRot">
-      <rect class="part" data-part="purlins" x="-110" y="-8" width="220" height="6" fill="#5B6F8F"/>
-      <rect class="part" data-part="module" x="-130" y="-24" width="260" height="16" fill="url(#grid)" stroke="#A9B4C4" stroke-width="3" rx="2"/>
+      <rect class="part" data-part="purlins" id="purl" x="-110" y="-8" width="220" height="6" fill="#5B6F8F"/>
+      <rect class="part" data-part="module" id="mod1" x="-130" y="-24" width="260" height="16" fill="url(#grid)" stroke="#A9B4C4" stroke-width="3" rx="2"/>
       <rect class="part" data-part="clamps" x="-68" y="-27" width="8" height="6" fill="#A9B4C4" stroke="#7D8899"/>
       <rect class="part" data-part="clamps" x="60" y="-27" width="8" height="6" fill="#A9B4C4" stroke="#7D8899"/>
       <rect id="glowT" x="-130" y="-28" width="260" height="24" fill="#FFD35C" opacity="0" rx="4"/>
     </g>
     <circle class="part" data-part="bearing" cx="0" cy="332" r="13" fill="#7D8899" stroke="#33435E" stroke-width="2"/>
     <circle class="part" data-part="tube" cx="0" cy="332" r="7" fill="#5B6F8F" stroke="#fff" stroke-width="1.5"/>
-    <text x="0" y="470" text-anchor="middle" class="lbl">SINGLE-AXIS TRACKER</text>
+    </g>
+    <text x="0" y="470" text-anchor="middle" class="lbl" id="tname">SINGLE-AXIS TRACKER</text>
     <text x="0" y="486" text-anchor="middle" class="small">turns east → west with the sun</text>
     <!-- x-ray callouts -->
     <g class="callout" font-size="11">
@@ -146,6 +148,20 @@
   const F = D.f || [0,0,0,0,0,0,10,80,250,420,560,640,680,670,620,520,380,220,80,10,0,0,0,0,0];
   const T = D.t || [0,0,0,0,0,0,90,320,470,550,600,630,640,640,630,610,560,470,300,90,0,0,0,0,0];
   const unit = D.unit || "USD/MWh";
+  // Tracker design: 2P carries two panels in portrait, so it is wider and sits higher.
+  const high = D.high || 1;
+  const AX = high === 2 ? 222 : 272;            // height of the rotation axis (ground at y = 400)
+  document.getElementById("pile").setAttribute("y", AX);
+  document.getElementById("pile").setAttribute("height", 406 - AX);
+  document.getElementById("lift").setAttribute("transform", `translate(0,${AX - 332})`);
+  document.getElementById("tname").textContent = (D.design_name || "single-axis tracker").toUpperCase();
+  if (high === 2) {
+    const m1 = document.getElementById("mod1");
+    m1.setAttribute("x", -205); m1.setAttribute("width", 198);
+    const m2 = m1.cloneNode(); m2.removeAttribute("id"); m2.setAttribute("x", 7); m1.parentNode.insertBefore(m2, m1.nextSibling);
+    document.getElementById("purl").setAttribute("x", -190); document.getElementById("purl").setAttribute("width", 380);
+    const gl = document.getElementById("glowT"); gl.setAttribute("x", -205); gl.setAttribute("width", 410);
+  }
   const name = D.name || "Spain";
   document.getElementById("title").textContent = name + " · average day, real prices";
   document.getElementById("ptitle").textContent = "POWER PRICE BY HOUR (" + unit + ")";
@@ -228,7 +244,7 @@
 
     // tracker follows the sun (±60°), fixed panel stays
     const ang = s ? Math.max(-60, Math.min(60, (s.f - 0.5) * 180)) : 0;
-    document.getElementById("trackerRot").setAttribute("transform", `translate(0,332) rotate(${ang})`);
+    document.getElementById("trackerRot").setAttribute("transform", `translate(0,332) rotate(${ang})`);  // inside #lift
     // damper end follows a point of the rotating rail: rotate (-70,-4) around the tube axis
     const rad = ang * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
     document.getElementById("damper").setAttribute("x2", (-70 * c + 4 * sn).toFixed(1));
@@ -242,7 +258,7 @@
       const r = document.getElementById(id);
       if (!s) { r.setAttribute("opacity", 0); return; }
       r.setAttribute("x1", s.x); r.setAttribute("y1", s.y);
-      r.setAttribute("x2", k ? 680 : 250); r.setAttribute("y2", k ? 320 : 336);
+      r.setAttribute("x2", k ? 680 : 250); r.setAttribute("y2", k ? AX - 12 : 336);
       r.setAttribute("opacity", (k ? tNow : fNow).toFixed(2));
     });
 
