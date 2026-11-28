@@ -25,3 +25,10 @@ def test_price_callbacks_all_units():
         fig, note = dash_app.prices_daily(1, unit, MARKET_CODES, "US", ["fc"])
         assert len(fig.data) > 0
         dash_app.prices_detail(1, unit, "BR", 90)
+
+
+def test_new_tabs_render():
+    assert len(dash_app.how_tab(1, "how", "BR", 365)) == 6
+    assert len(dash_app.battery_tab(1, "battery", "ES", 90, 4, 200, 88)) == 6
+    for scenario in ("today", "none", "war"):
+        assert len(dash_app.supply_tab(1, "supply", "US", 480, 100, scenario)) == 5

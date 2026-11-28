@@ -5,16 +5,21 @@ Production:    gunicorn app:server    (see Procfile / render.yaml)
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
+from urllib.parse import quote
 from datetime import datetime, timezone
 
 import pandas as pd
 from dash import Dash, Input, Output, State, callback_context, dcc, html, no_update
 
+from src import battery as bt
 from src import graphics as gx
-from src import model, store
-from src.config import DEFAULTS, DRIVER_TICKERS, MARKET_CODES, MARKET_COLORS, MARKETS, MUTED, NAVY, ORANGE
+from src import model, store, supply
+from src.config import (BATTERY, COMPONENTS, DEFAULTS, DRIVER_TICKERS, LOGISTICS, MARKET_CODES, MARKET_COLORS,
+                        MARKETS, MUTED, NAVY, ORANGE, SUPPLY)
+from src.etl import HS_CODES
 
 # =========================================================================== data cache
 class Cache:
@@ -31,6 +36,8 @@ class Cache:
         self.fx = store.load_fx()
         self.drivers = store.load_drivers()
         self.profiles = store.load_profiles()
+        self.diesel = store.load_diesel()
+        self.trade = store.load_trade()
         self.log = store.load_log()
         self._conv = {}
         self.version += 1
@@ -94,6 +101,17 @@ def economics(window_days: int, capex: float, opex: float, wacc: float, life: in
     conv = model.last_days(DATA.conv("USD"), window_days)
     cap = model.capture_prices(conv, DATA.profiles)
     return model.tracker_economics(cap, capex, opex, wacc, life, shift, realised)
+
+
+def anim(name: str, data: dict, cls: str = "") -> html.Iframe:
+    """Embed one of the animated scenes in assets/anim, passing it live data in the URL."""
+    src = app.get_asset_url(f"anim/{name}.html") + "?d=" + quote(json.dumps(data, separators=(",", ":")))
+    return html.Iframe(src=src, className=f"anim {cls}".strip(), title=name)
+
+
+def latest_driver(ticker: str, default: float) -> float:
+    d = DATA.drivers[DATA.drivers["ticker"] == ticker]
+    return float(d.sort_values("date")["value"].iloc[-1]) if not d.empty else default
 
 
 def card(children, cls=""):
@@ -218,10 +236,100 @@ tab_value = html.Div([
           html.Div(id="econ-table"), dcc.Download(id="dl")]),
 ])
 
-tab_drivers = html.Div([
-    section_title("Market drivers",
-                  "What moves tracker costs and sentiment: steel and aluminium (the main input), "
-                  "exchange rates in our markets and listed tracker peers."),
+tab_how = html.Div([
+    section_title("How a solar tracker works",
+                  "A tracker is a steel structure with a small motor that turns a row of solar panels "
+                  "to follow the sun from east to west. Press play: both plants see the same sun and the "
+                  "same prices; watch the counters at the bottom."),
+    html.Div([
+        html.Div(id="how-tracker", className="anim-box"),
+        card([html.H3("Three things to remember"), html.Ol([
+            html.Li([html.B("More energy. "), "Facing the sun all day gives 15-25% more kWh than a fixed panel."]),
+            html.Li([html.B("Better hours. "), "The extra kWh come in the morning and evening, when power "
+                     "is more expensive than at midday."]),
+            html.Li([html.B("Mostly steel. "), "~36 tonnes of steel per MWp. Steel price, tariffs and "
+                     "transport drive the cost."]),
+        ], className="steps"),
+            html.P("Tip: press 🔍 X-ray in the animation and hover over each part.", className="note")],
+            "side-card"),
+    ], className="grid-anim"),
+    html.Div([
+        card([dcc.Graph(id="g-materials", config={"displayModeBar": False})]),
+        card([html.H3("The parts, one by one"), html.Div(id="parts-table")]),
+    ], className="grid-2"),
+    section_title("From a factory in China to the first kWh",
+                  "Most tracker parts are made in China. Follow one order door to door: the route, the "
+                  "tariff, the diesel for the trucks and the land where it is built all change by country. "
+                  "Change the country with 'Focus market' at the top."),
+    html.Div([
+        html.Div(id="how-journey", className="anim-box"),
+        card([html.H3(id="country-title"), html.Div(id="country-facts")], "side-card"),
+    ], className="grid-anim"),
+])
+
+tab_battery = html.Div([
+    section_title("The battery opportunity",
+                  "Solar is so abundant at midday that prices fall to zero or below and energy is thrown "
+                  "away (curtailed). A battery next to the tracker plant stores that cheap energy and sells "
+                  "it in the evening peak. Same live prices, same plants."),
+    html.Div(id="bat-kpis", className="kpi-grid kpi-4"),
+    html.Div([
+        html.Div(id="bat-anim", className="anim-box"),
+        card([
+            html.H3("Battery assumptions"),
+            html.Label("Storage duration", className="mini-label"),
+            dcc.RadioItems(id="bat-dur", options=[{"label": f" {h} h", "value": h} for h in (2, 4, 6)],
+                           value=BATTERY["duration"], inline=True, className="radio"),
+            slider("bat-capex", "Battery capex (USD/kWh)", 100, 400, 10, BATTERY["capex"],
+                   {i: str(i) for i in range(100, 401, 100)}),
+            slider("bat-rte", "Round-trip efficiency (%)", 75, 95, 1, BATTERY["rte"],
+                   {i: str(i) for i in range(75, 96, 5)}),
+            html.P("One full cycle per day: buy the cheapest hours, sell the most expensive ones of each "
+                   "day (day-ahead prices are known the day before). Co-located case: 25 MW of battery "
+                   "per 100 MWp of solar.", className="note"),
+        ], "side-card"),
+    ], className="grid-anim"),
+    card([dcc.Graph(id="g-bat-day", config={"displayModeBar": False})]),
+    html.Div([
+        card([dcc.Graph(id="g-bat-markets", config={"displayModeBar": False})]),
+        card([dcc.Graph(id="g-curtail", config={"displayModeBar": False})]),
+    ], className="grid-2"),
+    card([html.H3("Battery and curtailment by market"), html.Div(id="bat-table")]),
+])
+
+tab_supply = html.Div([
+    section_title("Supply chain: China, tariffs, diesel",
+                  "What it costs to bring a tracker made in China to a working plant. Live: diesel at the "
+                  "pump in every country, aluminium price, exchange rates. Editable: Chinese steel price, "
+                  "freight and tariffs."),
+    html.Div([
+        card([
+            html.H3("Scenario"),
+            slider("sc-steel", "Chinese steel price (USD/t)", 350, 800, 10, LOGISTICS["china_steel_usd_t"],
+                   {i: str(i) for i in range(400, 801, 100)}),
+            slider("sc-freight", "Ocean freight (% of normal)", 50, 400, 10, 100,
+                   {i: f"{i}" for i in (50, 100, 200, 300, 400)}),
+            html.Label("Tariffs on Chinese steel", className="mini-label"),
+            dcc.RadioItems(id="sc-tariff", value="today", className="radio radio-col", options=[
+                {"label": " Today's tariffs", "value": "today"},
+                {"label": " No tariffs (free trade)", "value": "none"},
+                {"label": " Trade war: +25 points everywhere", "value": "war"}]),
+            html.P("Freight 400% ≈ a Red-Sea or pandemic-style shipping crisis.", className="note"),
+        ], "assumptions"),
+        html.Div([
+            html.Div([
+                card([dcc.Graph(id="g-landed", config={"displayModeBar": False})]),
+                card([dcc.Graph(id="g-timeline", config={"displayModeBar": False})]),
+            ], className="grid-2"),
+        ], className="value-main"),
+    ], className="value-layout"),
+    html.Div([
+        card([dcc.Graph(id="g-diesel", config={"displayModeBar": False})]),
+        card([html.H3("Tariffs on Chinese steel by market (indicative, November 2026)"),
+              html.Div(id="tariff-table")]),
+    ], className="grid-2"),
+    card([dcc.Graph(id="g-china", config={"displayModeBar": False})]),
+    section_title("Market drivers", "Steel and aluminium, our markets' currencies and listed tracker peers."),
     html.Div([
         card([dcc.Graph(id="g-commod", config={"displayModeBar": False})]),
         card([dcc.Graph(id="g-fx", config={"displayModeBar": False})]),
@@ -251,6 +359,13 @@ tab_method = html.Div([
    **payback** = cost premium / annual extra revenue.
 6. **Forecast.** Ridge regression on lagged daily prices and weekday, benchmarked against
    a seasonal-naive forecast (same weekday last week) on the last 28 days.
+7. **Curtailment and batteries.** Solar output in hours with a price ≤ 0 counts as curtailed
+   (economically wasted). The battery makes one cycle per day: it charges in the cheapest hours
+   and sells in the most expensive ones; a co-located battery (25 MW per 100 MWp) first absorbs
+   zero-price solar.
+8. **Door to door.** ~36 t of steel per MWp, priced at the Chinese steel price × processing,
+   shipped in 40ft containers (~20 t each), trucked to site with today's diesel price,
+   plus tariffs, site preparation and installation by country.
 """)]),
         card([html.H3("Market definitions"), html.Div(id="market-table"),
               html.P("Representative zones were chosen where utility-scale solar is built. "
@@ -272,11 +387,15 @@ app.layout = html.Div([
         dcc.Tabs(id="tabs", value="overview", className="tabs", children=[
             dcc.Tab(label="Investment case", value="overview", children=tab_overview,
                     className="tab", selected_className="tab--selected"),
+            dcc.Tab(label="How it works", value="how", children=tab_how,
+                    className="tab", selected_className="tab--selected"),
             dcc.Tab(label="Live power prices", value="prices", children=tab_prices,
                     className="tab", selected_className="tab--selected"),
             dcc.Tab(label="Tracker value", value="value", children=tab_value,
                     className="tab", selected_className="tab--selected"),
-            dcc.Tab(label="Market drivers", value="drivers", children=tab_drivers,
+            dcc.Tab(label="Batteries", value="battery", children=tab_battery,
+                    className="tab", selected_className="tab--selected"),
+            dcc.Tab(label="Supply chain & China", value="supply", children=tab_supply,
                     className="tab", selected_className="tab--selected"),
             dcc.Tab(label="Data & method", value="method", children=tab_method,
                     className="tab", selected_className="tab--selected"),
@@ -447,7 +566,8 @@ def value_tab(_, window, focus, capex, opex, wacc, life, shift, realised):
             html.Td(f"{r['value_per_wp']*100:,.1f}¢"),
             html.Td(f"{r['payback']:.1f}" if r["payback"] == r["payback"] else "n/a"),
             html.Td(f"{r['irr']:.0%}" if r["irr"] == r["irr"] else "n/a"),
-            html.Td(f"${r['npv']/1000:,.0f}k", className="pos" if r["npv"] > 0 else "neg"),
+            html.Td(f"{'-' if r['npv'] < 0 else ''}${abs(r['npv'])/1000:,.0f}k",
+                    className="pos" if r["npv"] > 0 else "neg"),
         ]))
     heads = ["Market", "Yield MWh/MWp (fixed → tracker)", "Energy gain", "Capture USD/MWh (fixed → tracker)",
              "Extra revenue / yr", "Value created", "Payback (yrs)", "IRR on premium", "NPV per MWp"]
@@ -458,10 +578,154 @@ def value_tab(_, window, focus, capex, opex, wacc, life, shift, realised):
 
 
 for _sid, _fmt in [("capex", "{:.1f}¢/Wp"), ("opex", "{:.1f}k"), ("wacc", "{:.1f}%"),
-                   ("life", "{:d} yrs"), ("shift", "{:+d}%"), ("realised", "{:d}%")]:
+                   ("life", "{:d} yrs"), ("shift", "{:+d}%"), ("realised", "{:d}%"),
+                   ("bat-capex", "${:d}/kWh"), ("bat-rte", "{:d}%"), ("sc-steel", "${:d}/t"),
+                   ("sc-freight", "{:d}%")]:
     @app.callback(Output(f"{_sid}-val", "children"), Input(_sid, "value"))
     def _show(v, _f=_fmt):
         return _f.format(int(v) if "d}" in _f else v)
+
+
+# --------------------------------------------------------------------------- how it works
+MATERIAL_PILL = {"steel": ("Steel", "#5B6F8F"), "aluminium": ("Aluminium", "#A9B4C4"),
+                 "electronics": ("Electronics", ORANGE)}
+
+
+@app.callback(Output("how-tracker", "children"), Output("g-materials", "figure"), Output("parts-table", "children"),
+              Output("how-journey", "children"), Output("country-title", "children"),
+              Output("country-facts", "children"),
+              Input("version", "data"), Input("tabs", "value"), Input("focus", "value"), Input("window", "value"))
+def how_tab(_, tab="how", focus="ES", window=365):
+    if tab != "how":
+        return (no_update,) * 6
+    m, s = MARKETS[focus], SUPPLY[focus]
+    conv = model.last_days(DATA.conv("USD"), window)
+    shape = model.hourly_shape(conv, DATA.profiles, focus)
+    tracker = anim("tracker", {"name": m["name"], "unit": "USD/MWh", "scene": s["scene"],
+                               "p": shape["price"].round(1).tolist(), "f": shape["fixed"].round(0).tolist(),
+                               "t": shape["tracker"].round(0).tolist()}, "anim-tracker")
+
+    rows = []
+    for c in COMPONENTS:
+        lab, col = MATERIAL_PILL[c["kind"]]
+        rows.append(html.Tr([html.Td(html.B(c["name"])),
+                             html.Td(html.Span(c["material"], className="pill", style={"background": col})),
+                             html.Td(f"{c['t_per_mwp']:.1f} t" if c["t_per_mwp"] >= 0.1 else "—"),
+                             html.Td(c["origin"]), html.Td(c["what"], className="msg")]))
+    parts = html.Table([html.Thead(html.Tr([html.Th(h) for h in
+                        ["Part", "Material", "Per MWp", "Usually made in", "What it does"]])),
+                        html.Tbody(rows)], className="tbl")
+
+    dz = supply.diesel_usd(DATA.diesel, DATA.fx).set_index("market")
+    d_usd = float(dz["usd"].get(focus, 1.5)) if not dz.empty else 1.5
+    d_loc = float(dz["price"].get(focus, d_usd)) if not dz.empty else d_usd
+    steps = supply.door_to_door(focus, d_usd, latest_driver("ALI=F", 2500))
+    journey = anim("journey", {
+        "name": m["name"], "port": s["port"], "nm": s["nm"], "km": s["km"], "tariff": s["tariff"],
+        "tariff_note": s["tariff_note"], "scene": s["scene"], "vegetation": s["vegetation"],
+        "terrain": s["terrain"], "diesel_usd": round(d_usd, 3),
+        "diesel_local": f"{d_loc:.2f} {m['currency']}/L", "containers": round(float(steps["containers"].iloc[0]), 2),
+        "steps": steps[["step", "cost", "days", "detail"]].round(1).to_dict("records")}, "anim-journey")
+    total_days, total_cost = int(steps["days"].sum()), steps["cost"].sum()
+    facts = html.Div([
+        html.Div([html.Span("⏱", className="fi"), html.Div([html.B(f"{total_days} days"), html.Br(),
+                  html.Span("from order to first kWh")])], className="fact"),
+        html.Div([html.Span("💲", className="fi"), html.Div([html.B(f"{total_cost/1e4:.1f}¢ per Wp"), html.Br(),
+                  html.Span("delivered and installed")])], className="fact"),
+        html.Div([html.Span("🚢", className="fi"), html.Div([html.B(f"Shanghai → {s['port']}"), html.Br(),
+                  html.Span(f"{s['nm']:,} nm · {s['sea_days']} days at sea")])], className="fact"),
+        html.Div([html.Span("🛃", className="fi"), html.Div([html.B(f"Tariff {s['tariff']}%"), html.Br(),
+                  html.Span(s["tariff_note"])])], className="fact"),
+        html.Div([html.Span("⛽", className="fi"), html.Div([html.B(f"Diesel {d_loc:.2f} {m['currency']}/L"),
+                  html.Br(), html.Span(f"${d_usd:.2f}/L · {s['km']} km by truck")])], className="fact"),
+        html.Div([html.Span("🌳", className="fi"), html.Div([html.B(s["vegetation"]), html.Br(),
+                  html.Span(f"{s['terrain']}. {s['soil']}")])], className="fact"),
+    ])
+    return (tracker, gx.fig_materials(COMPONENTS), parts, journey,
+            f"{m['flag']} {m['name']}: the journey in numbers", facts)
+
+
+# --------------------------------------------------------------------------- batteries
+HOME_MWH = 3.5  # average household consumption per year (order of magnitude, EU/LatAm)
+
+
+@app.callback(Output("bat-kpis", "children"), Output("bat-anim", "children"), Output("g-bat-day", "figure"),
+              Output("g-bat-markets", "figure"), Output("g-curtail", "figure"), Output("bat-table", "children"),
+              Input("version", "data"), Input("tabs", "value"), Input("focus", "value"), Input("window", "value"),
+              Input("bat-dur", "value"), Input("bat-capex", "value"), Input("bat-rte", "value"))
+def battery_tab(_, tab="battery", focus="ES", window=365, dur=4, capex=200, rte=88):
+    if tab != "battery":
+        return (no_update,) * 6
+    conv = model.last_days(DATA.conv("USD"), window)
+    bat = bt.battery_economics(conv, dur, rte, capex, BATTERY["opex_pct"], BATTERY["life"], DEFAULTS["wacc"])
+    cur = bt.curtailment(conv, DATA.profiles, BATTERY["ratio"], dur, rte)
+    avg = bt.average_day(conv, DATA.profiles, focus, dur)
+    b, c = bat.set_index("market"), cur.set_index("market")
+    m = MARKETS[focus]
+    plant = 100  # MWp
+    kp = [
+        ("Solar energy at ≤ 0 prices", f"{c.at[focus, 'curtailed_tracker'] * plant:,.0f} MWh",
+         f"{c.at[focus, 'share_tracker']:.1%} of a 100 MWp tracker plant's year"),
+        ("Saved by a 25 MW battery", f"{c.at[focus, 'recovered'] * plant:,.0f} MWh",
+         f"≈ {c.at[focus, 'recovered'] * plant / HOME_MWH:,.0f} homes for a year"),
+        ("Battery earnings", f"${b.at[focus, 'revenue'] / 1000:,.0f}k",
+         f"per MW per year · {b.at[focus, 'spread']:,.0f} $/MWh daily spread"),
+        ("Battery payback", f"{b.at[focus, 'payback']:.1f} yrs" if b.at[focus, "payback"] == b.at[focus, "payback"]
+         else "n/a", f"capex ${capex}/kWh · IRR {b.at[focus, 'irr']:.0%}"),
+    ]
+    kpis = [card([html.Div(f"{m['flag']} {m['name'].upper()} · {k[0]}", className="kpi-label"),
+                  html.Div(k[1], className="kpi-value"), html.Div(k[2], className="kpi-unit")], "kpi")
+            for k in kp]
+    anim_el = anim("battery", {"name": m["name"], "unit": "USD/MWh", "rte": rte,
+                               "p": avg["price"].round(1).tolist(), "t": avg["tracker"].round(0).tolist(),
+                               "z": avg["zero_share"].round(2).tolist(), "a": avg["action"].tolist()},
+                   "anim-battery")
+    rows = []
+    for code in MARKET_CODES:
+        if code not in b.index:
+            continue
+        rows.append(html.Tr([
+            html.Td(f"{MARKETS[code]['flag']} {MARKETS[code]['name']}"),
+            html.Td(f"{c.at[code, 'share_fixed']:.1%} → {c.at[code, 'share_tracker']:.1%}"),
+            html.Td(f"{c.at[code, 'recovered'] * plant:,.0f} MWh"),
+            html.Td(f"${b.at[code, 'spread']:,.0f}"),
+            html.Td(f"${b.at[code, 'revenue']/1000:,.0f}k"),
+            html.Td(f"{b.at[code, 'payback']:.1f}" if b.at[code, "payback"] == b.at[code, "payback"] else "n/a"),
+            html.Td(f"{b.at[code, 'irr']:.0%}" if b.at[code, "irr"] == b.at[code, "irr"] else "n/a"),
+            html.Td(f"{'-' if b.at[code, 'npv'] < 0 else ''}${abs(b.at[code, 'npv'])/1e6:,.2f}M",
+                    className="pos" if b.at[code, "npv"] > 0 else "neg")]))
+    heads = ["Market", "Solar energy at ≤0 price (fixed → tracker)", "Saved per 100 MWp / yr",
+             "Daily spread", "Battery revenue / MW / yr", "Payback (yrs)", "IRR", "NPV per MW"]
+    table = html.Table([html.Thead(html.Tr([html.Th(h) for h in heads])), html.Tbody(rows)], className="tbl")
+    return (kpis, anim_el, gx.fig_battery_day(avg, focus, "USD/MWh"), gx.fig_battery_markets(bat),
+            gx.fig_curtailment(cur), table)
+
+
+# --------------------------------------------------------------------------- supply chain
+@app.callback(Output("g-landed", "figure"), Output("g-timeline", "figure"), Output("g-diesel", "figure"),
+              Output("g-china", "figure"), Output("tariff-table", "children"),
+              Input("version", "data"), Input("tabs", "value"), Input("focus", "value"),
+              Input("sc-steel", "value"), Input("sc-freight", "value"), Input("sc-tariff", "value"))
+def supply_tab(_, tab="supply", focus="ES", steel=480, freight=100, tariff="today"):
+    if tab != "supply":
+        return (no_update,) * 5
+    tariffs = {c: (0 if tariff == "none" else SUPPLY[c]["tariff"] + (25 if tariff == "war" else 0))
+               for c in MARKET_CODES}
+    dz = supply.diesel_usd(DATA.diesel, DATA.fx)
+    tab_ = supply.all_markets(dz, latest_driver("ALI=F", 2500), steel, tariffs, freight)
+    totals = tab_.groupby("market")["cost"].sum()
+    rows = [html.Tr([html.Td(f"{MARKETS[c]['flag']} {MARKETS[c]['name']}"), html.Td(f"{tariffs[c]}%"),
+                     html.Td(SUPPLY[c]["tariff_note"], className="msg"),
+                     html.Td(f"{tab_[(tab_.market == c) & (tab_.step == 'Import tariff')]['cost'].sum()/1e4:.1f}¢"),
+                     html.Td(f"{totals[c]/1e4:.1f}¢")]) for c in MARKET_CODES]
+    table = html.Div([html.Table([html.Thead(html.Tr([html.Th(h) for h in
+                      ["Market", "Tariff applied", "Rule today", "Tariff cost / Wp", "Total cost / Wp"]])),
+                      html.Tbody(rows)], className="tbl"),
+                      html.P("Indicative rates from public sources (US Section 232/301, EU steel regulation "
+                             "2026/1384, Mexico non-FTA tariff decree, Brazil Gecex quotas). Check the official "
+                             "schedules before any decision.", className="note")])
+    return (gx.fig_landed_cost(tab_), gx.fig_timeline(tab_, focus), gx.fig_diesel(dz),
+            gx.fig_china_share(DATA.trade, HS_CODES), table)
 
 
 @app.callback(Output("dl", "data"), Input("btn-dl", "n_clicks"),
@@ -477,8 +741,8 @@ def download(_, window, capex, opex, wacc, life, shift, realised):
 # Tabs only mount their content when opened, so these callbacks also listen to the tab.
 @app.callback(Output("g-commod", "figure"), Output("g-fx", "figure"), Output("g-peers", "figure"),
               Input("version", "data"), Input("tabs", "value"))
-def drivers_tab(_, tab="drivers"):
-    if tab != "drivers":
+def drivers_tab(_, tab="supply"):
+    if tab != "supply":
         return no_update, no_update, no_update
     dr = DATA.drivers
     labels = DRIVER_TICKERS
@@ -511,6 +775,12 @@ def method_tab(_, tab="method"):
                 for c in MARKET_CODES},
              "fx_ecb": "Exchange rates · European Central Bank",
              "drivers_yahoo": "Steel, aluminium and peers · Yahoo Finance",
+             "diesel_ES": "🇪🇸 Diesel · Ministry for Energy (live)",
+             "diesel_IT": "🇮🇹 Diesel · MIMIT (daily)",
+             "diesel_US": "🇺🇸 Diesel · EIA (weekly)",
+             "diesel_BR": "🇧🇷 Diesel · ANP (weekly)",
+             "diesel_MX": "🇲🇽 Diesel · CRE (daily)",
+             "trade_comtrade": "Imports from China · UN Comtrade (annual)",
              "solar_pvgis": "Solar profiles · EU JRC PVGIS"}
     last_point = DATA.prices.groupby("market")["ts_utc"].max() if not DATA.prices.empty else {}
     rows = []
