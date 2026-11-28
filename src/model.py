@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import Ridge
 
 from .config import MARKETS
 
@@ -188,47 +187,3 @@ def latest_snapshot(conv: pd.DataFrame) -> pd.DataFrame:
                      "avg30": prev30, "delta": last["value"] / prev30 - 1 if prev30 else np.nan,
                      "spark": g.tail(30)["value"].tolist()})
     return pd.DataFrame(rows)
-
-
-# =========================================================================== forecast
-def _features(s: pd.Series) -> pd.DataFrame:
-    x = pd.DataFrame({"lag1": s.shift(1), "lag2": s.shift(2), "lag7": s.shift(7),
-                      "mean7": s.shift(1).rolling(7).mean()})
-    dow = pd.get_dummies(s.index.dayofweek, prefix="dow").astype(float)
-    dow.index = s.index
-    return x.join(dow)
-
-
-def forecast_daily(d: pd.DataFrame, market: str, horizon: int = 7, test_days: int = 28) -> dict:
-    """Ridge regression on lags + weekday vs a seasonal-naive benchmark (same day last week).
-
-    Returns the backtest errors (one-step-ahead, last `test_days`) and a recursive
-    forecast for the next `horizon` days after the last published day.
-    """
-    s = d[d["market"] == market].set_index("local_date")["value"].asfreq("D").interpolate()
-    X, y = _features(s), s
-    ok = X.notna().all(axis=1)
-    X, y = X[ok], y[ok]
-    train, test = X.index[:-test_days], X.index[-test_days:]
-    model = Ridge(alpha=1.0).fit(X.loc[train], y.loc[train])
-    pred = pd.Series(model.predict(X.loc[test]), index=test)
-    naive = s.shift(7).loc[test]
-    mae_model = float((pred - y.loc[test]).abs().mean())
-    mae_naive = float((naive - y.loc[test]).abs().mean())
-
-    model.fit(X, y)  # refit on everything, then roll forward day by day
-    hist = s.copy()
-    future = []
-    for _ in range(horizon):
-        nxt = hist.index[-1] + pd.Timedelta(days=1)
-        ext = pd.concat([hist, pd.Series([np.nan], index=[nxt])])
-        row = _features(ext).iloc[[-1]].reindex(columns=X.columns, fill_value=0.0)
-        val = float(model.predict(row)[0])
-        future.append((nxt, val))
-        hist = pd.concat([hist, pd.Series([val], index=[nxt])])
-    fc = pd.DataFrame(future, columns=["local_date", "value"])
-    band = 1.28 * float((pred - y.loc[test]).std())  # ~80% band from backtest residuals
-    fc["lo"], fc["hi"] = fc["value"] - band, fc["value"] + band
-    return {"forecast": fc, "mae_model": mae_model, "mae_naive": mae_naive,
-            "backtest": pd.DataFrame({"local_date": test, "actual": y.loc[test].values,
-                                      "model": pred.values, "naive": naive.values})}

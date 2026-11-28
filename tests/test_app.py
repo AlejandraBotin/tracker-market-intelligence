@@ -7,29 +7,40 @@ import app as dash_app  # noqa: E402
 from src.config import DEFAULTS, MARKET_CODES  # noqa: E402
 
 
+def _callback(output_id):
+    """The Python function behind the callback that writes `output_id`."""
+    for key, cb in dash_app.app.callback_map.items():
+        if output_id in key:
+            return cb["callback"].__wrapped__
+    raise KeyError(output_id)
+
+
 def test_layout_builds():
     assert dash_app.app.layout is not None
     assert dash_app.server is not None
 
 
-def test_overview_and_value_callbacks():
+def test_showcase_tab():
     headline, cards, fig, thesis = dash_app.overview(1, "USD", 365)
     assert len(cards) == len(MARKET_CODES)
-    out = dash_app.value_tab(1, 365, "ES", DEFAULTS["capex_premium"] * 100, DEFAULTS["opex_premium"],
-                             DEFAULTS["wacc"], DEFAULTS["life"], 0, DEFAULTS["gain_realised"])
-    assert len(out) == 4
-
-
-def test_price_callbacks_all_units():
-    for unit in ("USD", "EUR", "local"):
-        fig, note = dash_app.prices_daily(1, unit, MARKET_CODES, "US", ["fc"])
-        assert len(fig.data) > 0
-        dash_app.prices_detail(1, unit, "BR", 90)
-
-
-def test_new_tabs_render():
     for design in ("1P-SR", "1P-DR", "MR", "2P"):
-        assert len(dash_app.how_tab(1, "how", "BR", 365, design)) == 11
-    assert len(dash_app.battery_tab(1, "battery", "ES", 90, 4, 200, 88)) == 6
+        assert len(dash_app.how_tab(1, "overview", "BR", 365, design)) == 11
+    assert len(dash_app.battery_tab(1, "overview", "ES", 90, 4, 200, 88)) == 6
     for scenario in ("today", "none", "war"):
-        assert len(dash_app.supply_tab(1, "supply", "US", 480, 100, scenario)) == 5
+        assert len(dash_app.supply_tab(1, "overview", "US", 480, 100, scenario)) == 5
+    assert len(dash_app.course_highlights(1, "overview", "IT", 365)) == 4
+
+
+def test_course_tabs():
+    for unit in ("USD", "EUR", "local"):
+        fig, _ = _callback("c-daily.figure")(1, 1, unit, "US", MARKET_CODES)
+        assert len(fig.data) > 0
+        assert len(_callback("c-box.figure")(1, "prices", unit, "BR", 90)) == 6
+    out = _callback("v-capture.figure")(1, 1, 365, "2P", DEFAULTS["capex_premium"] * 100, DEFAULTS["opex_premium"],
+                                        DEFAULTS["wacc"], DEFAULTS["life"], 0, DEFAULTS["gain_realised"])
+    assert len(out) == 5
+    for key in ("linear", "elasticnet", "forest"):
+        assert len(_callback("f-kpis.children")(1, 1, "MX", key)) == 5
+    for k in (2, 3, 6):
+        assert len(_callback("k-elbow.figure")(1, 1, 365, "ES", k)) == 7
+    assert len(_callback("d-sources.children")(1, "data")) == 2

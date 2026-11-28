@@ -50,7 +50,8 @@ how much more a tracker earns than a fixed-tilt plant, its payback and the value
   ways to build one, and its journey from a factory in China to the first kWh.
 - 🔋 Size adjacent opportunities and risks: **batteries and curtailment**, the **supply chain**
   (imports from China, tariffs, diesel and freight).
-- 🔮 Add a **forecast** and benchmark it against a naive model, so its value is explicit.
+- 🤖 Apply the **course's machine-learning models**: a price forecast (linear regression, ElasticNet,
+  random forest, tested against a naive rule) and K-Means "types of day".
 - ⚙️ Keep the data **up to date automatically**, serve it through a **REST API**, and deploy the app
   at a **public URL** with structured, tested code.
 
@@ -66,6 +67,7 @@ was stable, and from then on it is deployed automatically on every push.
 | 🧪 Iteration 1 · first prototype (local) | Oct 2026 | Dash prototype: PV additions by segment, attach rates, retrofit, regional prices, daily ECB / steel / REE data and panel forecasts on illustrative data |
 | 🔁 Iteration 2 · investor focus (local) | Nov 2026 | Refocus on the equity story: live power prices in five markets, tracker value model (capture price, payback, NPV), brand design, tests |
 | 🔁 Iteration 3 · explain and extend (local) | Nov 2026 | Animated explainers, batteries and curtailment, supply chain (China, tariffs, live diesel), four tracker designs, REST API, Madrid time |
+| 🎓 Iteration 4 · course alignment | 28 Nov 2026 | Showcase material grouped in one tab; every other tab rebuilt with only the course methods (Dash callbacks with Button + State, Plotly charts from class, scikit-learn regression and K-Means) |
 | 🚀 Release | 28 Nov 2026 | Code pushed to GitHub in blocks, CI tests on every push, deployed on Render |
 | 🎤 Presentation | 30 Nov 2026 | Live demo of the deployed app |
 | ⏭️ Next steps | — | Market size by segment (utility-scale additions × attach rate + retrofit) from the original proposal, upload of the team's Excel/CSV, PostgreSQL storage, more markets (e.g. Chile, which needs an API key) |
@@ -91,18 +93,31 @@ Plus: 💱 ECB exchange rates, 🔩 steel & aluminium futures and listed tracker
 
 ## 🖥️ What the app shows
 
-| Tab | Question it answers |
-|---|---|
-| **Investment case** | The thesis in one line, a KPI card per market (latest price, trend, tracker uplift, payback) and where the extra revenue comes from |
-| **How it works** 🎬 | For non-specialists: an animated fixed-tilt vs tracker day with real prices, an X-ray of every part and its material (steel / aluminium / electronics), and an animated door-to-door journey from a factory in China to the first kWh in each country (port, tariff, live diesel, landscape and vegetation) |
-| **Live power prices** | Daily prices with a 7-day forecast, *when the sun shines vs when power is worth more* (price by hour vs solar output), an hourly heatmap and price statistics |
-| **Tracker value** | Capture price of fixed-tilt vs tracker, value created per Wp vs the tracker's cost premium, revenue bridge and a full economics table, all driven by assumption sliders (capex premium, O&M, WACC, life, price scenario) with CSV export |
-| **Batteries** 🔋 | Curtailment (solar energy produced at zero or negative prices, fixed vs tracker), what a battery earns buying cheap and selling dear, energy saved, payback, plus an animated day of a solar plant with a battery |
-| **Supply chain & China** 🚢 | Cost of a tracker made in China delivered and installed, by step (materials, freight, tariff, trucking, installation), timeline from order to first kWh, live diesel prices, share of imports from China, tariff scenarios, and market drivers (steel, aluminium, FX, listed peers) |
-| **Data & method** | Live status of every source, methodology and market definitions |
+The app has **one showcase tab** and **five course tabs**.
 
-Global controls: currency (USD / EUR / local), analysis window (30 days / 90 days / 12 months),
-**tracker design** and focus market.
+| Tab | What it shows | Built with |
+|---|---|---|
+| ★ **Investment case** | The thesis in one line and a KPI card per market; animated explainers (fixed-tilt vs tracker day with real prices, X-ray of the parts, the four tracker designs, door-to-door journey from China); supply chain (landed cost, tariffs, live diesel, imports from China, steel / FX / peers); batteries and curtailment; and **"Course models at work"**, which reuses the forecast and K-Means results of the course tabs | Material from a **work project**, used to explain a complex industry (SVG + JavaScript animations, custom Plotly charts) |
+| **Power prices** | Daily prices by market (Checklist + "Show" button), hourly price distribution (box plot), midday vs evening prices (overlaid histograms), price by hour vs solar output (subplots), month × hour heatmap, price bands of the solar hours (donut) and `describe()` statistics | Course methods only |
+| **Tracker value** | Capture price fixed vs tracker, where the extra revenue comes from, NPV and payback per market and an economics table; assumptions in dropdowns applied with a "Calculate" button | Course methods only |
+| **Price forecast** | Tomorrow's price from past prices and the calendar: `train_test_split` (latest 20% of days as test), linear regression / ElasticNet / random forest, RMSE · MAE · MAPE · R² on train and test, naive benchmark, 7-day forecast | Course methods only |
+| **Types of day** | K-Means on the 24-hour price shape of every day: elbow method, silhouette score, the typical shape of each type and how often each market has it | Course methods only |
+| **Data & API** | Which course method is used where, source status, methodology, market definitions and the REST API | Course methods only |
+
+Global controls (dropdowns): currency (USD / EUR / local), analysis window (30 days / 90 days /
+12 months), **tracker design** and focus market.
+
+### 🎓 Course methods used in the course tabs
+
+| Course material ([dmartincc/davd-26-27](https://github.com/dmartincc/davd-26-27)) | Used for |
+|---|---|
+| `2_app_visualizaciones/2_Introduccion_a_Dash.py`, `3_Callbacks_componentes_core.py` | Layout with `html` components and CSS; `dcc.Graph`, `dcc.Dropdown`, `dcc.Checklist`; `@app.callback` with `Input` / `Output` / `State` and a button to apply |
+| `2_app_visualizaciones/1_Visualizaciones_interactivas.ipynb` | `go.Scatter`, `go.Bar` (grouped, stacked, horizontal), `go.Histogram` (overlaid), `go.Box`, `go.Pie` (donut), `go.Heatmap`, `make_subplots` |
+| `1_Introduccion_Python/5_lectura_de_datos.ipynb` + pandas exercises | `pd.read_csv`, `groupby`, `agg`, `pivot_table`, `value_counts`, `describe`, `shift` |
+| `1_Introduccion_Python/6_modelos_machine_learning.ipynb` | `train_test_split`, `LinearRegression`, `ElasticNet`, `RandomForestRegressor`, RMSE / MAE / MAPE / R², `KMeans`, elbow method, `silhouette_score` |
+| `3_despliegue_apps/2_creacion_api_rest` | REST API with Flask-RESTful (`Api`, `Resource`, `reqparse`, `abort`) |
+| `3_despliegue_apps/1_despliegue_apps_render` | `server = app.server`, gunicorn, `Procfile`, `render.yaml`, `runtime.txt` |
+| `2_app_visualizaciones/0_entornos_y_git` | Virtual environment, Git and GitHub |
 
 ### 🔧 Tracker designs
 
@@ -131,14 +146,20 @@ design with the highest NPV in each market (all figures indicative, in `src/conf
    Only a share of the simulated energy gain is counted (default 85%) for backtracking and shading.
 5. **Value per Wp** = present value of the extra revenue over the asset life at the chosen WACC,
    compared with the tracker's cost premium → NPV, payback and IRR.
-6. **Forecast**: Ridge regression on lagged daily prices + weekday, benchmarked against a
-   seasonal-naive forecast (same weekday last week) on the last 28 days.
+6. **Forecast** (course models): X = price 1, 2 and 7 days before, average of the last 7 days,
+   weekday, weekend and month; y = daily average price. `train_test_split(shuffle=False)` keeps the
+   latest 20% of days as test. Linear regression, ElasticNet and random forest are compared on
+   RMSE, MAE, MAPE and R² with a naive benchmark (same weekday last week); the 7-day forecast is
+   built day by day.
 7. **Curtailment & batteries**: solar output in hours with price ≤ 0 counts as curtailed. A battery
    makes one cycle per day (charge in the cheapest hours, sell in the priciest); the co-located case
    (25 MW / 100 MWh per 100 MWp) first absorbs zero-price solar.
 8. **Door to door**: ~36 t of steel per MWp at the Chinese steel price × processing, ~1.8 forty-foot
    containers per MWp, ocean freight by distance, tariff on the CIF value, trucking with today's
    diesel price (round trip), and site preparation / installation by country.
+9. **Types of day** (course models): every day of every market as 24 numbers (price at each hour
+   minus the day's average); K-Means with `random_state=123`, k chosen with the elbow method and the
+   silhouette score; types sorted from the deepest midday dip to the flattest.
 
 ## 🔌 REST API
 
@@ -151,7 +172,7 @@ already runs, so the API is deployed at the same URL as the app (`src/api.py`).
 | `GET` | `/api/markets` | Markets, price zones, currencies, sources |
 | `GET` | `/api/prices/<market>?days=2&unit=USD` | Hourly prices (`unit` = USD, EUR or local) |
 | `GET` | `/api/prices/<market>/daily?days=30` | Daily average prices |
-| `GET` | `/api/forecast/<market>` | 7-day forecast + backtest error vs benchmark |
+| `GET` | `/api/forecast/<market>?model=linear` | 7-day forecast + test metrics vs benchmark (`model` = linear, elasticnet or forest) |
 | `GET` | `/api/economics?design=2P&capex=4&wacc=7&window=365` | Tracker value per market for a design |
 | `GET` | `/api/battery/<market>?duration=4&capex=200` | Battery economics and curtailment |
 | `GET` | `/api/status` | Last update of every data source |
@@ -177,10 +198,12 @@ python api_client.py https://tracker-market-intelligence.onrender.com   # agains
    APScheduler (every 3h) ──►   upsert last 14 days, log every run
                                     │
                                     ▼
-                         src/model.py  capture prices, economics, forecast
+                src/model.py  capture prices, economics · src/ml.py  forecast, K-Means
                                     │
-                                    ▼
-                  src/graphics.py + app.py  (Dash + Plotly)  ──► Render
+                    ┌───────────────┴────────────────┐
+                    ▼                                ▼
+     app.py + src/graphics.py           src/course_tabs.py + src/course_charts.py
+     showcase tab (work project)        course tabs (course methods only)   ──► Render
 ```
 
 - If a source fails, the others still update; the error is logged and shown in the app.
@@ -216,28 +239,36 @@ Every push to `main` redeploys; the daily GitHub Action commits fresh data, whic
 ## 🗂️ Project structure
 
 ```
-app.py                  Dash layout and callbacks
+app.py                  Dash app, showcase tab (Investment case) and its callbacks
 api_client.py           example client for the REST API
 update_data.py          daily update script (GitHub Actions / cron)
 src/config.py           markets, sources, brand colours, model defaults
 src/etl.py              downloaders for every source
 src/store.py            storage, incremental updates, update log
-src/model.py            capture prices, tracker economics, forecast
+src/model.py            capture prices, tracker economics
+src/ml.py               course models: forecast (regression) and types of day (K-Means)
+src/course_tabs.py      course tabs: layout and callbacks (course methods only)
+src/course_charts.py    Plotly charts of the course tabs (chart types seen in class)
+src/ui.py               shared layout helpers
 src/battery.py          battery arbitrage and curtailment
 src/supply.py           door-to-door cost and timeline
 src/designs.py          1P single-row / 1P dual-row / multi-row / 2P comparison
 src/api.py              REST API (Flask-RESTful)
-src/graphics.py         Plotly figures with the brand template
+src/graphics.py         Plotly figures of the showcase tab, with the brand template
 assets/style.css        styling
 assets/anim/            animated scenes (tracker, four designs, door-to-door journey, battery), fed with live data
 data/                   versioned data snapshot
-tests/                  pytest (model + app smoke tests)
+tests/                  pytest (model, course ML models, API and app smoke tests)
 .github/workflows/      CI tests and daily data update
 ```
 
 ## ⚠️ Disclaimer
 
 Academic project. Illustrative analysis based on public data; not investment advice.
+
+The animations, diagrams and the supply-chain and battery models in the **Investment case** tab come
+from a work project, where they are used to explain how solar trackers create value. **AI tools were
+used** to implement the course requirements in an application that has been presented to a client.
 
 ---
 

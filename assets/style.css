@@ -227,3 +227,28 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .clock-now { color: white; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .api-list { margin: 8px 0 0; padding-left: 18px; line-height: 1.9; font-size: 13px; color: var(--muted); }
 .api-link { font-family: ui-monospace, Menlo, monospace; color: var(--navy); font-weight: 600; }
+
+/* ------------------------------------------------------------------ showcase tab: jump links and footer */
+.nav-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.nav-row .eyebrow { margin-right: 6px; }
+.nav-chip { display: inline-block; padding: 5px 12px; border-radius: 999px; background: var(--card);
+  border: 1px solid var(--grid); color: var(--navy); font-weight: 600; font-size: 12px; text-decoration: none; }
+.nav-chip:hover { border-color: var(--orange); color: var(--orange); }
+.tab-footer { background: #EEF2FA; border-radius: var(--radius); padding: 18px 22px; margin-top: 24px;
+  border-left: 6px solid var(--navy); font-size: 13px; line-height: 1.55; color: var(--ink); }
+.tab-footer h3 { margin: 0 0 8px; color: var(--navy); font-size: 15px; }
+.tab-footer p { margin: 0 0 8px; }
+.tab-footer .ai-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #D5DCEA; color: var(--muted); }
+.tab-footer .ai-note b { color: var(--ink); }
+
+/* ------------------------------------------------------------------ course tabs */
+.tab.course { font-weight: 500 !important; }
+.btn-primary { background: var(--orange); color: white; border: none; border-radius: 8px; padding: 9px 20px;
+  font: inherit; font-weight: 700; cursor: pointer; }
+.btn-primary:hover { background: #E67500; }
+.btn-primary.wide { width: 100%; margin-top: 14px; }
+.dd-block { margin: 10px 0; min-width: 200px; }
+.row-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px; }
+.row-controls .dd-block { margin: 0; min-width: 240px; }
+.row-controls .note { margin: 0 0 10px; }
+.api-list p { margin: 2px 0; }

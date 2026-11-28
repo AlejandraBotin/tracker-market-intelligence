@@ -41,6 +41,8 @@ def test_economics_for_every_design(client):
 def test_forecast_and_battery(client):
     f = client.get("/api/forecast/IT").get_json()
     assert len(f["forecast"]) == 7 and f["backtest_mae"] >= 0
+    assert {"rmse", "mae", "mape", "r2"} <= set(f["test"])
+    assert client.get("/api/forecast/ES?model=forest").get_json()["model"] == "Random forest"
     b = client.get("/api/battery/ES?duration=2").get_json()
     assert b["battery_per_mw"]["revenue"] > 0
 
@@ -49,6 +51,7 @@ def test_errors(client):
     assert client.get("/api/prices/CL").status_code == 404
     assert client.get("/api/economics?design=XX").status_code == 400
     assert client.get("/api/prices/ES?unit=GBP").status_code == 400
+    assert client.get("/api/forecast/ES?model=ridge").status_code == 400
 
 
 def test_dashboard_still_served(client):
