@@ -12,7 +12,7 @@
 
 🎓 *Desarrollo de Aplicaciones para la Visualización de Datos* · Universidad Pontificia Comillas (ICAI)
 
-**🌐 Live app:** _add the Render URL here after deploying_
+**🌐 Live app: https://tracker-market-intelligence.onrender.com** · API: https://tracker-market-intelligence.onrender.com/api
 
 </div>
 
@@ -131,7 +131,7 @@ Unknown markets return `404`, invalid parameters `400`.
 ```bash
 curl "http://127.0.0.1:8050/api/economics?design=2P&capex=4.5"
 python api_client.py                                   # example client (local)
-python api_client.py https://<your-app>.onrender.com   # against the deployed app
+python api_client.py https://tracker-market-intelligence.onrender.com   # against the deployed app
 ```
 
 ## ⚙️ Architecture
