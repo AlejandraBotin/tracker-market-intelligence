@@ -90,9 +90,9 @@ tab_value = html.Div([
 
 tab_forecast = html.Div([
     section_title("Price forecast with machine learning",
-                  "Supervised regression: predict tomorrow's average price from the previous days and the "
-                  "calendar. The model is tested on the most recent 20% of days, which it never sees "
-                  "during training, and compared with a naive rule (same day last week)."),
+                  "Supervised regression: predict the next day's average price from past prices, the calendar "
+                  "and that day's weather. The model is tested on the most recent 75 days, which it never "
+                  "sees while training or tuning, and compared with a naive rule (tomorrow = today)."),
     card([html.Div([
         dropdown("f-model", "Model", list(ml.MODELS), "linear", labels=ml.MODELS),
         html.Button("Train", id="btn-train", n_clicks=0, className="btn-primary"),
@@ -103,12 +103,17 @@ tab_forecast = html.Div([
               card([dcc.Graph(id="f-test", config=GRAPH)])], className="grid-2"),
     html.Div([card([dcc.Graph(id="f-scatter", config=GRAPH)]),
               card([dcc.Graph(id="f-errors", config=GRAPH)])], className="grid-2"),
-    card([html.H3("What the model knows (X) and what it predicts (y)"),
-          html.Div([html.P([html.B(f), f": {ml.FEATURE_LABELS[f]}"]) for f in ml.FEATURES]),
-          html.P("y = average price of the day. The split uses shuffle=False so the test days are "
-                 "the latest ones: a forecast cannot learn from the future. If train is much better "
-                 "than test, the model is overfitting (the random forest often does here).",
-                 className="note")]),
+    html.Div([
+        card([html.H3("What the model knows (X) and what it predicts (y)"),
+              html.Div([html.P([html.B(f"{g}: "), txt]) for g, txt in ml.FEATURE_GROUPS.items()]),
+              html.P([html.B("y: "), "the day's average price minus the average of the last 7 days. The model "
+                      "learns how much a day differs from last week; adding that average back gives the price."]),
+              html.P("Weather: the model learns with the observed weather. Validation and test use the forecast "
+                     "published the day before (Open-Meteo previous runs), which is what a trader knows when "
+                     "tomorrow's price is set; the next 7 days use Open-Meteo's latest forecast.",
+                     className="note")]),
+        card([html.H3("How it is trained"), html.Div(id="f-training")]),
+    ], className="grid-2"),
 ])
 
 tab_daytypes = html.Div([
@@ -135,8 +140,8 @@ COURSE_MAP = [
      "5_lectura_de_datos.ipynb · 3_Callbacks_componentes_core.py · 1_Visualizaciones_interactivas.ipynb"),
     ("Tracker value", "Python functions, groupby, weighted averages; Dropdown + Button + State; "
      "go.Bar grouped / stacked / horizontal", "3_funciones_y_clases.ipynb · 1_Visualizaciones_interactivas.ipynb"),
-    ("Price forecast", "train_test_split, LinearRegression, ElasticNet, RandomForestRegressor; RMSE, MAE, "
-     "MAPE, R²", "6_modelos_machine_learning.ipynb"),
+    ("Price forecast", "train_test_split (train / validation / test), LinearRegression, ElasticNet with "
+     "StandardScaler in a Pipeline, RandomForestRegressor; RMSE, MAE, MAPE, R²", "6_modelos_machine_learning.ipynb"),
     ("Types of day", "KMeans, elbow (inertia_), silhouette_score; value_counts(normalize=True); stacked bars "
      "in %", "6_modelos_machine_learning.ipynb · 1_Visualizaciones_interactivas.ipynb"),
     ("REST API", "Flask-RESTful: Api, Resource, reqparse, abort (404)", "3_despliegue_apps/2_creacion_api_rest"),
@@ -202,11 +207,14 @@ def cached(key, fn):
 
 def forecast_for(data, market: str, key: str = "linear") -> dict:
     return cached(("fc", data.version, market, key),
-                  lambda: ml.train_forecast(model.daily(data.conv("USD")), market, key))
+                  lambda: ml.train_forecast(ml.model_days(data.conv("USD"), data.model_history), market, key,
+                                            data.weather, data.weather_d1))
 
 
 def models_for(data, market: str):
-    return cached(("cmp", data.version, market), lambda: ml.compare_models(model.daily(data.conv("USD")), market))
+    return cached(("cmp", data.version, market),
+                  lambda: ml.compare_models(ml.model_days(data.conv("USD"), data.model_history), market,
+                                            data.weather, data.weather_d1))
 
 
 def clusters_for(data, window: int, k: int) -> dict:
@@ -287,18 +295,19 @@ def register_course_callbacks(app, data):
         return cc.capture_bars(econ), cc.uplift_stacked(econ), cc.npv_bars(econ), cc.payback_bars(econ), tbl
 
     @app.callback(Output("f-kpis", "children"), Output("f-forecast", "figure"), Output("f-test", "figure"),
-                  Output("f-scatter", "figure"), Output("f-errors", "figure"),
+                  Output("f-scatter", "figure"), Output("f-errors", "figure"), Output("f-training", "children"),
                   Input("btn-train", "n_clicks"), Input("version", "data"), Input("focus", "value"),
                   State("f-model", "value"))
     def forecast_tab(n_clicks, _, focus, key):
         res = forecast_for(data, focus, key)
         te, tr, nv = res["test"], res["train"], res["naive"]
-        better = te["mae"] < nv["mae"]
-        mape = f"{te['mape']:.0%}" if te["mape"] < 10 else "n/a (prices at zero)"
+        gain = 1 - te["rmse"] / nv["rmse"]
+        mape = f"{te['mape']:.0%}" if te["mape"] < 10 else "n/a (prices near zero)"
         kp = [
-            ("Test error (MAE)", f"{te['mae']:,.1f} $/MWh", f"{res['n_test']} test days · MAPE {mape}"),
-            ("Naive benchmark (MAE)", f"{nv['mae']:,.1f} $/MWh",
-             "the model wins" if better else "the benchmark wins this time"),
+            ("Test error (RMSE)", f"{te['rmse']:,.1f} $/MWh", f"MAE {te['mae']:,.1f} · MAPE {mape} · "
+                                                             f"{res['n_test']} test days"),
+            ("Naive: tomorrow = today (RMSE)", f"{nv['rmse']:,.1f} $/MWh",
+             f"the model is {gain:.0%} better" if gain > 0 else f"the naive rule is {-gain:.0%} better"),
             ("R² on test", f"{te['r2']:.2f}", "1 = perfect, 0 = as good as the average"),
             ("RMSE train → test", f"{tr['rmse']:,.1f} → {te['rmse']:,.1f}",
              "test much worse: overfitting, or the market changed" if te["rmse"] > 1.5 * tr["rmse"]
@@ -307,8 +316,21 @@ def register_course_callbacks(app, data):
         kpis = [card([html.Div(f"{MARKETS[focus]['flag']} {k}", className="kpi-label"),
                       html.Div(v, className="kpi-value"), html.Div(s, className="kpi-unit")], "kpi")
                 for k, v, s in kp]
+        choice = (f"{res['param_name']} = {res['param']}" if res["param"] is not None else "no hyper-parameter")
+        training = html.Div([
+            html.P([html.B("1. Split. "), f"train_test_split(shuffle=False): {res['n_train']} training days "
+                    f"(from {res['train_start']:%d %b %Y}) and {res['n_test']} test days "
+                    f"(from {res['test_start']:%d %b %Y}, the latest ones)."]),
+            html.P([html.B("2. Validation. "), "The last 20% of the training days are kept apart to choose the "
+                    f"inputs and the hyper-parameter. Chosen: {res['feature_set'].lower()}, {choice} "
+                    f"(validation RMSE {min(res['val_scores'].values()):,.1f})."]),
+            html.P([html.B("3. Fit and test. "), "The model is refitted on all training days and evaluated once "
+                    f"on the test days. Weather used in the test: {res['test_weather']}."]),
+            html.P([html.B("4. Forecast. "), "Refitted on every day; the next 7 days are forecast one at a time, "
+                    "each forecast becoming the next day's 'price yesterday'."]),
+        ])
         return (kpis, cc.forecast_line(res), cc.test_period(res), cc.predicted_vs_actual(res),
-                cc.model_errors(models_for(data, focus)))
+                cc.model_errors(models_for(data, focus)), training)
 
     @app.callback(Output("k-elbow", "figure"), Output("k-sil", "figure"), Output("k-profiles", "figure"),
                   Output("k-share", "figure"), Output("k-donut", "figure"), Output("k-table", "children"),
@@ -348,7 +370,10 @@ def register_course_callbacks(app, data):
                  "diesel_BR": "🇧🇷 Diesel · ANP (weekly)",
                  "diesel_MX": "🇲🇽 Diesel · CRE (daily)",
                  "trade_comtrade": "Imports from China · UN Comtrade (annual)",
-                 "solar_pvgis": "Solar profiles · EU JRC PVGIS"}
+                 "solar_pvgis": "Solar profiles · EU JRC PVGIS",
+                 **{f"weather_{c}": f"{MARKETS[c]['flag']} Weather for the forecast · Open-Meteo" for c in MARKET_CODES},
+                 **{f"weather_d1_{c}": f"{MARKETS[c]['flag']} Weather forecast made the day before · Open-Meteo"
+                    for c in MARKET_CODES}}
         last_point = data.prices.groupby("market")["ts_utc"].max() if not data.prices.empty else {}
         rows = []
         for src, label in names.items():

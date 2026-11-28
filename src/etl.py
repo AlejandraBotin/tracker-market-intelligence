@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 import requests
 
-from .config import DRIVER_TICKERS, MARKETS
+from .config import DRIVER_TICKERS, MARKETS, WEATHER_POINTS, WIND_RATED_KMH
 
 UA = {"User-Agent": "Mozilla/5.0 (tracker-market-intelligence; academic project)"}
 TIMEOUT = 60
@@ -180,6 +180,62 @@ def fetch_drivers(start: date) -> pd.DataFrame:
     close["date"] = pd.to_datetime(close["date"]).dt.tz_localize(None)
     long = close.melt(id_vars="date", var_name="ticker", value_name="value").dropna()
     return long[long["ticker"].isin(DRIVER_TICKERS)].reset_index(drop=True)
+
+
+# =========================================================================== weather
+def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataFrame:
+    """Daily weather of a market: wind at 100 m (and a wind-power factor) averaged over its wind
+    points, solar radiation over its solar points and temperature over its demand points.
+
+    `suffix` selects another version of each variable, e.g. "_previous_day1" = the forecast that
+    was published 24 hours earlier."""
+    variables = {"wind": "wind_speed_100m", "sun": "shortwave_radiation", "temp": "temperature_2m"}
+    daily = None
+    for group, var in variables.items():
+        pts = WEATHER_POINTS[code][group]
+        js = _get(url, {**params, "latitude": ",".join(str(p[0]) for p in pts),
+                        "longitude": ",".join(str(p[1]) for p in pts),
+                        "hourly": var + suffix, "timezone": MARKETS[code]["tz"]}).json()
+        js = js if isinstance(js, list) else [js]  # one element per point
+        hourly = pd.concat([pd.DataFrame(x["hourly"]) for x in js], ignore_index=True)
+        hourly = hourly.rename(columns={var + suffix: var})
+        cols = {group: (var, "mean"), "n": (var, "size")}
+        if group == "wind":   # power of a turbine ~ speed³ up to its rated speed, then flat
+            hourly["cf"] = (hourly[var] / WIND_RATED_KMH).clip(upper=1) ** 3
+            cols["windcf"] = ("cf", "mean")
+        hourly["date"] = pd.to_datetime(hourly["time"]).dt.normalize()
+        g = hourly.groupby("date").agg(**cols).reset_index()
+        g = g[g["n"] >= 20 * len(pts)].drop(columns="n")
+        daily = g if daily is None else daily.merge(g, on="date", how="inner")
+    daily = daily.dropna()
+    daily["market"] = code
+    return daily
+
+
+def fetch_weather(code: str, start: date) -> pd.DataFrame:
+    """Observed weather from `start` (ERA5 archive) plus the forecast for the next 9 days.
+
+    The archive is a few days behind, so recent and future days come from the forecast API;
+    where both exist, the observed value wins.
+    """
+    today = utc_today()
+    frames = []
+    archive_end = today - timedelta(days=6)
+    if start <= archive_end:
+        obs = _open_meteo("https://archive-api.open-meteo.com/v1/archive", code,
+                          {"start_date": str(start), "end_date": str(archive_end)})
+        frames.append(obs.assign(kind="observed"))
+    fc = _open_meteo("https://api.open-meteo.com/v1/forecast", code, {"past_days": 14, "forecast_days": 10})
+    frames.append(fc.assign(kind=["forecast" if d.date() > today else "observed" for d in fc["date"]]))
+    out = pd.concat(frames, ignore_index=True).drop_duplicates(["market", "date"], keep="first")
+    return out[["date", "market", "wind", "windcf", "sun", "temp", "kind"]].sort_values("date").reset_index(drop=True)
+
+
+def fetch_weather_dayahead(code: str, start: date, end: date) -> pd.DataFrame:
+    """Weather forecast for each day as published the day before (Open-Meteo previous runs)."""
+    d1 = _open_meteo("https://previous-runs-api.open-meteo.com/v1/forecast", code,
+                     {"start_date": str(start), "end_date": str(end)}, suffix="_previous_day1")
+    return d1[["date", "market", "wind", "windcf", "sun", "temp"]].sort_values("date").reset_index(drop=True)
 
 
 # =========================================================================== solar profiles

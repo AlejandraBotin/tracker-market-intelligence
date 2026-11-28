@@ -102,12 +102,16 @@ def register_api(server, data) -> Api:
         def get(self, market):
             code = _check_market(market)
             a = forecast_args.parse_args()
-            res = ml.train_forecast(model.daily(data.conv("USD")), code, a["model"])
+            res = ml.train_forecast(ml.model_days(data.conv("USD"), data.model_history), code, a["model"],
+                                    data.weather, data.weather_d1)
             fc = res["forecast"].assign(local_date=lambda f: f["local_date"].dt.strftime("%Y-%m-%d")).round(2)
             return {"market": code, "unit": "USD/MWh", "model": res["model_name"],
-                    "features": ml.FEATURES, "train_days": res["n_train"], "test_days": res["n_test"],
+                    "inputs": res["feature_set"], "features": res["features"],
+                    "weather_in_test": res["test_weather"],
+                    "hyper_parameter": {res["param_name"]: res["param"]},
+                    "train_days": res["n_train"], "test_days": res["n_test"],
                     "test": {k: round(v, 3) for k, v in res["test"].items()},
-                    "benchmark_same_day_last_week": {k: round(v, 3) for k, v in res["naive"].items()},
+                    "benchmark_tomorrow_equals_today": {k: round(v, 3) for k, v in res["naive"].items()},
                     "backtest_mae": round(res["test"]["mae"], 2),
                     "forecast": _records(fc)}
 

@@ -229,7 +229,7 @@ def test_period(res: dict, unit: str = "USD/MWh") -> go.Figure:
                              line={"color": MARKET_COLORS[res["market"]], "width": 2}))
     fig.add_trace(go.Scatter(x=t["local_date"], y=t["model"], mode="lines", name=res["model_name"],
                              line={"color": INK, "width": 2, "dash": "dash"}))
-    fig.add_trace(go.Scatter(x=t["local_date"], y=t["naive"], mode="lines", name="Naive: same day last week",
+    fig.add_trace(go.Scatter(x=t["local_date"], y=t["naive"], mode="lines", name="Naive: tomorrow = today",
                              line={"color": FIXED_COLOR, "width": 1.5, "dash": "dot"}))
     fig.update_layout(title=f"Test set: the last {len(t)} days, never seen in training",
                       xaxis_title="Day", yaxis_title=unit, height=380, hovermode="x unified")

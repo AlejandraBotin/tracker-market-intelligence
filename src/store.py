@@ -15,8 +15,9 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from . import etl
-from .config import (DIESEL_FILE, DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES,
-                     PRICES_FILE, PROFILES_FILE, REFRESH_DAYS, TRADE_FILE)
+from .config import (DAYAHEAD_FILE, DAYAHEAD_START, DIESEL_FILE, DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES,
+                     MODEL_HISTORY_FILE, MODEL_HISTORY_START, PRICES_FILE, PROFILES_FILE, REFRESH_DAYS,
+                     TRADE_FILE, WEATHER_FILE)
 
 _lock = threading.Lock()
 
@@ -57,6 +58,63 @@ def load_trade() -> pd.DataFrame:
     if not TRADE_FILE.exists():
         return pd.DataFrame(columns=["market", "year", "hs", "partner", "value_usd", "kg"])
     return pd.read_csv(TRADE_FILE, dtype={"hs": str})
+
+
+def load_weather() -> pd.DataFrame:
+    if not WEATHER_FILE.exists():
+        return pd.DataFrame(columns=["date", "market", "wind", "windcf", "sun", "temp", "kind"])
+    return pd.read_csv(WEATHER_FILE, parse_dates=["date"])
+
+
+def load_dayahead() -> pd.DataFrame:
+    if not DAYAHEAD_FILE.exists():
+        return pd.DataFrame(columns=["date", "market", "wind", "windcf", "sun", "temp"])
+    return pd.read_csv(DAYAHEAD_FILE, parse_dates=["date"])
+
+
+def save_dayahead(d1: pd.DataFrame) -> None:
+    out = d1.copy()
+    out[["wind", "windcf", "sun", "temp"]] = out[["wind", "windcf", "sun", "temp"]].round(4)
+    out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
+    out.to_csv(DAYAHEAD_FILE, index=False)
+
+
+def load_model_history() -> pd.DataFrame:
+    if not MODEL_HISTORY_FILE.exists():
+        return pd.DataFrame(columns=["market", "local_date", "value", "mid", "eve", "pmax", "pmin"])
+    return pd.read_csv(MODEL_HISTORY_FILE, parse_dates=["local_date"])
+
+
+def save_weather(weather: pd.DataFrame) -> None:
+    out = weather.copy()
+    out[["wind", "windcf", "sun", "temp"]] = out[["wind", "windcf", "sun", "temp"]].round(4)
+    out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
+    out.to_csv(WEATHER_FILE, index=False)
+
+
+def build_model_history(markets: list[str] | None = None, verbose: bool = True) -> None:
+    """One-off: daily prices (USD) and their intraday shape before the 13-month window, plus the
+    weather of those days, so the forecast can learn from several years instead of one.
+
+    python update_data.py --model-history
+    """
+    from . import ml, model  # imported here: only this function needs the models
+
+    first_live = etl.utc_today() - timedelta(days=HISTORY_DAYS)
+    hist, weather = load_model_history(), load_weather()
+    for code in markets or list(MODEL_HISTORY_START):
+        start = pd.Timestamp(MODEL_HISTORY_START[code]).date()
+        prices = etl.PRICE_FETCHERS[code](start, first_live)
+        fx = etl.fetch_fx(start - timedelta(days=10))
+        days = ml.day_table(model.convert(prices, fx, "USD"))
+        hist = _upsert(hist[hist["market"] != code], days, ["market", "local_date"])
+        weather = _upsert(weather, etl.fetch_weather(code, start), ["market", "date"])
+        if verbose:
+            print(f"[model history {code}] {len(days)} days from {days['local_date'].min():%Y-%m-%d}")
+    out = hist.copy()
+    out["local_date"] = pd.to_datetime(out["local_date"]).dt.strftime("%Y-%m-%d")
+    out.round(3).to_csv(MODEL_HISTORY_FILE, index=False)
+    save_weather(weather)
 
 
 def load_log() -> pd.DataFrame:
@@ -149,6 +207,31 @@ def update_all(full: bool = False, markets: list[str] | None = None,
             record("drivers_yahoo", "ok", len(dr_new))
         except Exception as exc:  # noqa: BLE001
             record("drivers_yahoo", "error", 0, exc)
+
+        # Weather for the price forecast: observed history + next days' forecast, per market.
+        weather = load_weather()
+        for code in markets or MARKET_CODES:
+            try:
+                new = etl.fetch_weather(code, _start_date(weather.loc[weather["market"] == code, "date"], full))
+                weather = _upsert(weather, new, ["market", "date"])
+                record(f"weather_{code}", "ok", len(new))
+            except Exception as exc:  # noqa: BLE001
+                record(f"weather_{code}", "error", 0, exc)
+        save_weather(weather)
+
+        # Weather forecast published the day before (for an honest test of the price forecast).
+        d1 = load_dayahead()
+        for code in markets or MARKET_CODES:
+            try:
+                have = d1.loc[d1["market"] == code, "date"]
+                start = (pd.Timestamp(DAYAHEAD_START).date() if full or have.empty
+                         else pd.to_datetime(have).max().date() - timedelta(days=REFRESH_DAYS))
+                new = etl.fetch_weather_dayahead(code, start, etl.utc_today() + timedelta(days=1))
+                d1 = _upsert(d1, new, ["market", "date"])
+                record(f"weather_d1_{code}", "ok", len(new))
+            except Exception as exc:  # noqa: BLE001
+                record(f"weather_d1_{code}", "error", 0, exc)
+        save_dayahead(d1)
 
         # Diesel: one source per country; history accumulates run after run.
         diesel = load_diesel()
