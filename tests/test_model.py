@@ -61,16 +61,6 @@ def test_irr_matches_annuity():
     assert np.isnan(model.irr(100.0, -5.0, 30))
 
 
-def test_forecast_shapes():
-    days = pd.date_range("2026-01-01", periods=120, freq="D")
-    d = pd.DataFrame({"market": "ES", "local_date": days,
-                      "value": 50 + 10 * np.sin(np.arange(120) / 7 * 2 * np.pi)})
-    res = model.forecast_daily(d, "ES", horizon=7)
-    assert len(res["forecast"]) == 7
-    assert res["forecast"]["local_date"].min() == days[-1] + pd.Timedelta(days=1)
-    assert res["mae_model"] >= 0
-
-
 def test_gain_realised_scales_the_extra_energy():
     conv = model.convert(_prices(), pd.DataFrame(), "local")
     cap = model.capture_prices(conv, _profiles())

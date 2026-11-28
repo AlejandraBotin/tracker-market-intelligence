@@ -7,7 +7,7 @@ already runs, so the API is deployed at the same URL as the app:
     GET /api/markets                      markets, price zones, currencies and sources
     GET /api/prices/<market>              hourly prices        ?days=2&unit=USD|EUR|local
     GET /api/prices/<market>/daily        daily averages       ?days=30&unit=USD
-    GET /api/forecast/<market>            7-day price forecast + backtest error
+    GET /api/forecast/<market>            7-day price forecast + test error ?model=linear|elasticnet|forest
     GET /api/economics                    tracker value per market
                                           ?design=1P-SR&window=365&capex=4&opex=1.5&wacc=7&life=30
     GET /api/battery/<market>             battery and curtailment ?window=365&duration=4&capex=200&rte=88
@@ -21,7 +21,7 @@ import pandas as pd
 from flask_restful import Api, Resource, abort, reqparse
 
 from . import battery as bt
-from . import designs, model
+from . import designs, ml, model
 from .config import BATTERY, DEFAULTS, DESIGN_CODES, MARKETS, TRACKER_TYPES
 
 
@@ -56,6 +56,9 @@ def register_api(server, data) -> Api:
     econ_args.add_argument("life", type=int, default=DEFAULTS["life"], location="args")
     econ_args.add_argument("shift", type=float, default=0.0, location="args")
     econ_args.add_argument("realised", type=float, default=DEFAULTS["gain_realised"], location="args")
+
+    forecast_args = reqparse.RequestParser()
+    forecast_args.add_argument("model", type=str, default="linear", choices=tuple(ml.MODELS), location="args")
 
     bat_args = reqparse.RequestParser()
     bat_args.add_argument("window", type=int, default=365, location="args")
@@ -98,11 +101,14 @@ def register_api(server, data) -> Api:
     class Forecast(Resource):
         def get(self, market):
             code = _check_market(market)
-            res = model.forecast_daily(model.daily(data.conv("USD")), code)
+            a = forecast_args.parse_args()
+            res = ml.train_forecast(model.daily(data.conv("USD")), code, a["model"])
             fc = res["forecast"].assign(local_date=lambda f: f["local_date"].dt.strftime("%Y-%m-%d")).round(2)
-            return {"market": code, "unit": "USD/MWh", "model": "Ridge regression on lags + weekday",
-                    "backtest_mae": round(res["mae_model"], 2),
-                    "benchmark_mae_same_day_last_week": round(res["mae_naive"], 2),
+            return {"market": code, "unit": "USD/MWh", "model": res["model_name"],
+                    "features": ml.FEATURES, "train_days": res["n_train"], "test_days": res["n_test"],
+                    "test": {k: round(v, 3) for k, v in res["test"].items()},
+                    "benchmark_same_day_last_week": {k: round(v, 3) for k, v in res["naive"].items()},
+                    "backtest_mae": round(res["test"]["mae"], 2),
                     "forecast": _records(fc)}
 
     class Economics(Resource):

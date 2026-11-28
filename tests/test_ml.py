@@ -1,0 +1,56 @@
+"""Tests for the course machine-learning models (regression forecast and K-Means day types)."""
+import numpy as np
+import pandas as pd
+
+from src import ml
+
+
+def _daily(n=200):
+    """Weekly cycle + noise: easy to forecast from lags, hard for the 'same day last week' rule."""
+    days = pd.date_range("2026-01-01", periods=n, freq="D")
+    rng = np.random.default_rng(123)
+    value = 60 + 15 * np.sin(np.arange(n) / 7 * 2 * np.pi) + np.arange(n) * 0.1 + rng.normal(0, 2, n)
+    return pd.DataFrame({"market": "ES", "local_date": days, "value": value})
+
+
+def test_forecast_split_is_chronological():
+    res = ml.train_forecast(_daily(), "ES", "linear")
+    t = res["test_frame"]
+    assert res["n_test"] == len(t) and res["n_train"] > res["n_test"]
+    assert t["local_date"].min() > _daily()["local_date"].iloc[res["n_train"] + 6]  # after the training days
+    assert len(res["forecast"]) == 7
+    assert res["forecast"]["local_date"].min() == _daily()["local_date"].max() + pd.Timedelta(days=1)
+    assert set(res["test"]) == {"rmse", "mae", "mape", "r2"}
+
+
+def test_all_course_models_train():
+    cmp = ml.compare_models(_daily(), "ES")
+    assert set(cmp["model"]) == set(ml.MODELS.values()) | {"Naive: same day last week"}
+    assert (cmp["rmse"] >= 0).all()
+
+
+def _conv(days=60):
+    """Two kinds of day: half with a deep midday dip, half flat."""
+    rows = []
+    for d in range(days):
+        for h in range(24):
+            dip = -80 if (d % 2 == 0 and 10 <= h <= 15) else 0
+            noise = (d * 7 + h * 3) % 5  # small hour-to-hour variation
+            rows.append(("ES", pd.Timestamp("2026-03-01") + pd.Timedelta(days=d), h, 100 + dip + noise))
+    return pd.DataFrame(rows, columns=["market", "local_date", "hour", "value"])
+
+
+def test_kmeans_finds_the_two_types_of_day():
+    res = ml.cluster_days(_conv(), k=2)
+    share = res["share"].set_index("type")["share"]
+    assert len(share) == 2 and np.allclose(share.values, 50)
+    first = res["info"].iloc[0]
+    assert first["midday"] < -25 and "dip" in first["name"]
+    assert res["silhouette"] > 0.9
+
+
+def test_elbow_and_silhouette():
+    X = ml.day_profiles(_conv()).to_numpy()
+    el, sil = ml.elbow(X, 4), ml.silhouettes(X, 4)
+    assert el["inertia"].is_monotonic_decreasing
+    assert sil["k"].tolist() == [2, 3, 4]
