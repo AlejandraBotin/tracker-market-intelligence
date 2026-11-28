@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four tracker designs</title>
+<style>
+  :root { --navy:#0F377D; --orange:#FF8200; --ink:#1B2433; --muted:#5B6577; --grid:#E6E9EF; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:#fff; font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); }
+  svg { display:block; width:100%; height:auto; border-radius:12px; }
+  .bar { display:flex; align-items:center; gap:10px; padding:10px 4px 2px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; font-size:13px; border-radius:8px; border:1px solid var(--grid);
+           background:#fff; color:var(--navy); padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--navy); color:#fff; border-color:var(--navy); min-width:84px; }
+  input[type=range] { flex:1; min-width:160px; accent-color: var(--orange); }
+  .clock { font-variant-numeric: tabular-nums; font-weight:700; color:var(--navy); min-width:52px; }
+  .t { font-size:11px; fill:var(--muted); } .l { font-size:14px; font-weight:700; fill:var(--ink); }
+  .s { font-size:12px; fill:var(--ink); }
+  .panel { cursor:pointer; }
+  .info { min-height:44px; font-size:13px; color:var(--ink); padding:6px 6px 0; line-height:1.45; }
+  .info b { color:var(--navy); }
+</style>
+</head>
+<body>
+<svg id="svg" viewBox="0 0 960 600" aria-label="Animated top view of four solar tracker designs">
+  <defs>
+    <pattern id="cells" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#244A8A"/><path d="M12 0V12M0 12H12" stroke="#8FB0E0" stroke-width=".6"/></pattern>
+  </defs>
+  <rect width="960" height="600" fill="#F4F6FA"/>
+  <!-- sun track -->
+  <text x="20" y="26" class="t">EAST</text><text x="940" y="26" class="t" text-anchor="end">WEST</text>
+  <line x1="60" y1="22" x2="900" y2="22" stroke="#E6E9EF" stroke-width="2"/>
+  <circle id="sun" cx="480" cy="22" r="10" fill="#FFC24D" stroke="#FF8200" stroke-width="2"/>
+  <g id="panels"></g>
+</svg>
+<div class="info" id="info">Orange = motors, black dots = posts driven into the ground. Hover over a design to see what it is good and bad at.</div>
+<div class="bar">
+  <button class="primary" id="play">❚❚ Pause</button>
+  <span class="clock" id="clock">12:00</span>
+  <input type="range" id="scrub" min="0" max="1" step="0.001" value="0.5" aria-label="time of day">
+</div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  let D = {}; try { D = JSON.parse(q.get("d") || "{}"); } catch (e) {}
+  const T = D.types || {
+    "1P-SR": { name: "1P single-row", high: 1, rows_per_drive: 1, drives: 18.5, piles: 240, max_slope: 15, what: "", pros: "", cons: "" },
+    "1P-DR": { name: "1P dual-row", high: 1, rows_per_drive: 2, drives: 9.3, piles: 240, max_slope: 10, what: "", pros: "", cons: "" },
+    "MR": { name: "Multi-row (linked)", high: 1, rows_per_drive: 20, drives: 1.2, piles: 250, max_slope: 6, what: "", pros: "", cons: "" },
+    "2P": { name: "2P (two-in-portrait)", high: 2, rows_per_drive: 1, drives: 13.9, piles: 125, max_slope: 15, what: "", pros: "", cons: "" },
+  };
+  const selected = D.selected || "1P-SR", best = D.best || null, country = D.country || "";
+  const ns = "http://www.w3.org/2000/svg";
+  const el = (tag, a, p) => { const e = document.createElementNS(ns, tag); for (const k in a) { if (k === "text") e.textContent = a[k]; else e.setAttribute(k, a[k]); } p.appendChild(e); return e; };
+  const root = document.getElementById("panels");
+  const codes = Object.keys(T);
+  const anim = [];   // things to update every frame
+
+  codes.forEach((code, k) => {
+    const t = T[code];
+    const x0 = 20 + (k % 2) * 470, y0 = 44 + Math.floor(k / 2) * 276;
+    const g = el("g", { class: "panel", transform: `translate(${x0},${y0})` }, root);
+    const sel = code === selected;
+    el("rect", { width: 450, height: 262, rx: 12, fill: "#fff", stroke: sel ? "#FF8200" : "#E6E9EF", "stroke-width": sel ? 3 : 1 }, g);
+    el("text", { x: 16, y: 26, class: "l", text: t.name }, g);
+    if (code === best) {
+      const b = el("g", { transform: "translate(300,10)" }, g);
+      el("rect", { width: 136, height: 22, rx: 11, fill: "#1E8E5A" }, b);
+      el("text", { x: 68, y: 15, "text-anchor": "middle", class: "t", style: "fill:#fff;font-weight:700", text: `★ BEST FOR ${country.toUpperCase()}` }, b);
+    }
+    el("text", { x: 16, y: 44, class: "t", text: `${t.drives} motors / MWp · ${t.piles} posts / MWp · slopes up to ${t.max_slope}%` }, g);
+
+    // top view: rows run north-south (drawn left-right), spaced east-west (top-bottom)
+    const nRows = t.high === 2 ? 4 : 6, rowGap = t.high === 2 ? 46 : 31, rowLen = 290, x1 = 20, y1 = 70;
+    const baseW = t.high === 2 ? 26 : 13;  // panel width seen from above when flat
+    el("text", { x: x1, y: 252, class: "t", text: "← N        top view        S →" }, g);
+    const rows = [];
+    for (let r = 0; r < nRows; r++) {
+      const cy = y1 + 12 + r * rowGap;
+      el("line", { x1, y1: cy, x2: x1 + rowLen, y2: cy, stroke: "#5B6F8F", "stroke-width": 3 }, g);       // torque tube
+      const panel = el("rect", { x: x1, y: cy - baseW / 2, width: rowLen, height: baseW, fill: "url(#cells)", stroke: "#A9B4C4" }, g);
+      // posts drawn on top so the difference is visible: 2P needs about half as many per MW
+      const nPosts = t.high === 2 ? 5 : 9;
+      for (let i = 0; i < nPosts; i++) el("circle", { cx: x1 + 6 + i * (rowLen - 12) / (nPosts - 1), cy, r: 3.2,
+        fill: "#1B2433", stroke: "#fff", "stroke-width": 1.2 }, g);
+      rows.push({ panel, cy });
+    }
+    // drives
+    const mid = x1 + rowLen / 2;
+    if (t.rows_per_drive >= 10) {             // multi-row: one motor and a driveshaft across all rows
+      const top = y1 + 2, bot = y1 + 22 + (nRows - 1) * rowGap;
+      el("line", { x1: mid, y1: top, x2: mid, y2: bot, stroke: "#FF8200", "stroke-width": 3, "stroke-dasharray": "6 4" }, g);
+      el("rect", { x: mid - 9, y: bot, width: 18, height: 14, rx: 3, fill: "#FF8200" }, g);
+      el("text", { x: mid + 14, y: bot + 11, class: "t", text: "one motor + driveshaft for the whole block" }, g);
+    } else if (t.rows_per_drive === 2) {      // dual-row: one motor between two rows
+      for (let r = 0; r < nRows; r += 2) {
+        const a = y1 + 12 + r * rowGap, b = a + rowGap;
+        el("line", { x1: mid, y1: a, x2: mid, y2: b, stroke: "#FF8200", "stroke-width": 3 }, g);
+        el("circle", { cx: mid, cy: (a + b) / 2, r: 7, fill: "#FF8200", stroke: "#fff", "stroke-width": 2 }, g);
+      }
+    } else {
+      rows.forEach(rw => el("circle", { cx: mid, cy: rw.cy, r: 6, fill: "#FF8200", stroke: "#fff", "stroke-width": 2 }, g));
+    }
+
+    // end view (looking along the rows): 1 or 2 modules turning with the sun
+    const ev = el("g", { transform: "translate(380,170)" }, g);
+    el("rect", { x: -40, y: 52, width: 80, height: 3, fill: "#C9B48A" }, ev);
+    el("rect", { x: -3, y: t.high === 2 ? -6 : 8, width: 6, height: t.high === 2 ? 58 : 44, fill: "#5B6F8F" }, ev);
+    const rot = el("g", { transform: `translate(0,${t.high === 2 ? -6 : 8})` }, ev);
+    if (t.high === 2) {
+      el("rect", { x: -52, y: -5, width: 50, height: 8, fill: "url(#cells)", stroke: "#A9B4C4" }, rot);
+      el("rect", { x: 2, y: -5, width: 50, height: 8, fill: "url(#cells)", stroke: "#A9B4C4" }, rot);
+    } else {
+      el("rect", { x: -27, y: -5, width: 54, height: 8, fill: "url(#cells)", stroke: "#A9B4C4" }, rot);
+    }
+    el("circle", { cx: 0, cy: 0, r: 4, fill: "#5B6F8F", stroke: "#fff" }, rot);
+    el("text", { x: 0, y: 72, "text-anchor": "middle", class: "t", text: t.high === 2 ? "end view: 2 panels high" : "end view: 1 panel high" }, ev);
+
+    g.addEventListener("mouseenter", () => {
+      document.getElementById("info").innerHTML = `<b>${t.name}.</b> ${t.what || ""} <br>👍 ${t.pros || ""} &nbsp; 👎 ${t.cons || ""}`;
+    });
+    anim.push({ rows, rot, baseW, high: t.high });
+  });
+
+  let f = 0.15, playing = true, last = null;
+  function render() {
+    const ang = Math.max(-60, Math.min(60, (f - 0.5) * 180));
+    document.getElementById("sun").setAttribute("cx", 60 + f * 840);
+    const c = Math.cos(ang * Math.PI / 180);
+    anim.forEach(a => {
+      a.rows.forEach(r => { const w = a.baseW * c; r.panel.setAttribute("y", r.cy - w / 2); r.panel.setAttribute("height", Math.max(w, 1.5)); });
+      a.rot.setAttribute("transform", `translate(0,${a.high === 2 ? -6 : 8}) rotate(${ang})`);
+    });
+    const h = 6 + f * 14, hh = Math.floor(h), mm = Math.floor((h % 1) * 60);
+    document.getElementById("clock").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    document.getElementById("scrub").value = f;
+  }
+  function tick(ts) { if (last == null) last = ts; const dt = (ts - last) / 1000; last = ts;
+    if (playing) { f += dt / 12; if (f > 1) f = 0; } render(); requestAnimationFrame(tick); }
+  const pb = document.getElementById("play");
+  pb.onclick = () => { playing = !playing; pb.textContent = playing ? "❚❚ Pause" : "▶ Play"; };
+  document.getElementById("scrub").oninput = e => { f = parseFloat(e.target.value); };
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
