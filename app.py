@@ -2,6 +2,7 @@
 
 Run locally:   python app.py          -> http://127.0.0.1:8050
 Production:    gunicorn app:server    (see Procfile / render.yaml)
+REST API:      /api on the same server (see src/api.py)
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from dash import Dash, Input, Output, State, callback_context, dcc, html, no_upd
 from src import battery as bt
 from src import graphics as gx
 from src import designs, model, store, supply
+from src.api import register_api
 from src.config import (BASE_DESIGN, BATTERY, COMPONENTS, DEFAULTS, DRIVER_TICKERS, LOGISTICS, MARKET_CODES,
                         MARKET_COLORS, MARKETS, MUTED, NAVY, ORANGE, SITE, SUPPLY, TRACKER_TYPES)
 from src.etl import HS_CODES
@@ -404,6 +406,19 @@ tab_method = html.Div([
                      "Brazil uses the ONS marginal cost of operation (CMO), which sets the "
                      "settlement price (PLD) within regulatory bounds.", className="note")]),
     ], className="grid-2"),
+    card([html.H3("REST API: the same data and models as JSON"),
+          html.P("Built with Flask-RESTful on the app's own server, so any tool (Excel, Python, another "
+                 "app) can use the live prices and the tracker model. Click to open:", className="note"),
+          html.Ul([html.Li([html.A(url, href=url, target="_blank", className="api-link"), f" · {what}"])
+                   for url, what in [
+                       ("/api", "list of endpoints"),
+                       ("/api/markets", "markets, zones and sources"),
+                       ("/api/prices/ES?days=1&unit=EUR", "hourly prices"),
+                       ("/api/prices/BR/daily?days=30", "daily averages"),
+                       ("/api/forecast/IT", "7-day forecast and backtest error"),
+                       ("/api/economics?design=2P&capex=4", "tracker value per market"),
+                       ("/api/battery/ES?duration=4", "battery and curtailment"),
+                       ("/api/status", "last update of every source")]], className="api-list")]),
     html.P("Academic project. Illustrative analysis based on public data; not investment advice.",
            className="disclaimer"),
 ])
@@ -411,6 +426,7 @@ tab_method = html.Div([
 app = Dash(__name__, title="Tracker Market Intelligence", update_title=None,
            external_stylesheets=["https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"])
 server = app.server  # needed by gunicorn
+register_api(server, DATA)  # REST API on the same server: /api, /api/prices/ES, /api/economics, ...
 
 app.layout = html.Div([
     header,

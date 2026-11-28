@@ -225,3 +225,5 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 }
 .anim-designs { aspect-ratio: 960 / 700; }
 .clock-now { color: white; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.api-list { margin: 8px 0 0; padding-left: 18px; line-height: 1.9; font-size: 13px; color: var(--muted); }
+.api-link { font-family: ui-monospace, Menlo, monospace; color: var(--navy); font-weight: 600; }
