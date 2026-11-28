@@ -229,6 +229,19 @@ def elbow_for(data, window: int):
     return cached(("elbow", data.version, window), run)
 
 
+def warm_up(data) -> None:
+    """Train the forecasts and the clustering for every market in the background (at start-up and
+    after each data update), so the tabs open instantly even on a small server."""
+    for code in MARKET_CODES:
+        try:
+            forecast_for(data, code, "linear")
+            models_for(data, code)
+        except Exception:  # noqa: BLE001 - a market without data must not stop the others
+            pass
+    clusters_for(data, 365, 3)
+    elbow_for(data, 365)
+
+
 def economics_for(data, window, design, capex, opex, wacc, life, shift, realised):
     cap = model.capture_prices(model.last_days(data.conv("USD"), window), data.profiles)
     return designs.economics(cap, design, capex / 100, opex, wacc, life, shift, realised)
