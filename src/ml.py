@@ -78,7 +78,10 @@ def build_model(key: str, param=None):
                          ("model", ElasticNet(alpha=param or 0.1, l1_ratio=0.5, random_state=SEED,
                                               max_iter=10000))])
     if key == "forest":
-        return RandomForestRegressor(n_estimators=300, min_samples_leaf=param or 3, random_state=SEED, n_jobs=-1)
+        # 100 trees, each split looking at a third of the inputs (the usual rule for regression):
+        # fast enough for the small server the app is deployed on
+        return RandomForestRegressor(n_estimators=100, min_samples_leaf=param or 3, max_features=0.33,
+                                     random_state=SEED, n_jobs=-1)
     raise ValueError(f"unknown model {key}")
 
 

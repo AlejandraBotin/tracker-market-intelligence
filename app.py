@@ -28,7 +28,7 @@ from src.api import register_api
 from src.config import (BASE_DESIGN, BATTERY, COMPONENTS, DEFAULTS, DRIVER_TICKERS, LOGISTICS, MARKET_CODES,
                         MARKET_COLORS, MARKETS, MUTED, NAVY, ORANGE, SITE, SUPPLY, TRACKER_TYPES)
 from src.course_tabs import (clusters_for, forecast_for, register_course_callbacks, tab_daytypes, tab_data,
-                             tab_forecast, tab_prices, tab_value)
+                             tab_forecast, tab_prices, tab_value, warm_up)
 from src.etl import HS_CODES
 from src.ui import card, fmt_money, madrid, section_title, unit_label
 
@@ -82,6 +82,7 @@ def run_update():
         DATA.reload()
     finally:
         DATA.updating = False
+    warm_up(DATA)  # retrain the models on the new data before anyone opens the tabs
 
 
 def start_scheduler():
@@ -682,6 +683,7 @@ register_course_callbacks(app, DATA)
 
 if os.getenv("ENABLE_SCHEDULER", "1") == "1":
     start_scheduler()
+    threading.Thread(target=warm_up, args=(DATA,), daemon=True).start()  # models ready before the first visit
 
 if __name__ == "__main__":
     app.run(debug=False, host="0.0.0.0", port=int(os.getenv("PORT", 8050)))
