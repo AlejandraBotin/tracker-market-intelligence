@@ -109,7 +109,7 @@ Global controls (dropdowns): currency (USD / EUR / local), analysis window (30 d
 
 ### 🎓 Course methods used in the course tabs
 
-| Course material ([dmartincc/davd-26-27](https://github.com/dmartincc/davd-26-27)) | Used for |
+| Course material ([course repository](https://github.com/dmartincc/davd-26-27)) | Used for |
 |---|---|
 | `2_app_visualizaciones/2_Introduccion_a_Dash.py`, `3_Callbacks_componentes_core.py` | Layout with `html` components and CSS; `dcc.Graph`, `dcc.Dropdown`, `dcc.Checklist`; `@app.callback` with `Input` / `Output` / `State` and a button to apply |
 | `2_app_visualizaciones/1_Visualizaciones_interactivas.ipynb` | `go.Scatter`, `go.Bar` (grouped, stacked, horizontal), `go.Histogram` (overlaid), `go.Box`, `go.Pie` (donut), `go.Heatmap`, `make_subplots` |

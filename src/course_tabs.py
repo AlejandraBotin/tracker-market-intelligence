@@ -1,6 +1,6 @@
 """The course tabs: Power prices, Tracker value, Price forecast, Types of day, Data & API.
 
-Everything here uses only what is taught in the DAVD course repository:
+Everything here uses only what is taught in the course repository:
 
 * Dash (2_app_visualizaciones/2_Introduccion_a_Dash.py, 3_Callbacks_componentes_core.py):
   html.H2/H3/P/Div/Button, dcc.Graph, dcc.Dropdown, dcc.Checklist and @app.callback with

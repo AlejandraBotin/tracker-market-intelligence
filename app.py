@@ -4,7 +4,7 @@ Tabs
 * Investment case (this file): the showcase. Animations, diagrams, supply chain and batteries,
   taken from a work project to explain a complex industry, plus results of the course models.
 * Power prices, Tracker value, Price forecast, Types of day, Data & API (src/course_tabs.py):
-  built only with the methods of the DAVD course repository.
+  built only with the methods of the course repository.
 
 Run locally:   python app.py          -> http://127.0.0.1:8050
 Production:    gunicorn app:server    (see Procfile / render.yaml)
@@ -307,7 +307,7 @@ tab_showcase = html.Div([
                "project, where they are used to explain how solar trackers create value: a complex and very "
                "specific industry. They are here so that the numbers are easy to follow."),
         html.P("The other tabs (Power prices, Tracker value, Price forecast, Types of day, Data & API) use only "
-               "the methods taught in the DAVD course: pandas, Plotly, Dash callbacks, scikit-learn, "
+               "the methods taught in the course: pandas, Plotly, Dash callbacks, scikit-learn, "
                "Flask-RESTful and Render. Some of their results are reused above, in 'Course models at work', "
                "to show that they are useful in a real business case."),
         html.P([html.B("AI disclaimer. "), "AI tools were used to implement the course requirements in an "
