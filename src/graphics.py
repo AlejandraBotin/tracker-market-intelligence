@@ -247,3 +247,201 @@ def fig_indexed(df: pd.DataFrame, labels: dict[str, str], title: str, colors: di
     fig.update_layout(title=title, height=360, yaxis_title=f"Index, {idx.index[0]:%d %b %Y} = 100",
                       hovermode="x unified")
     return fig
+
+
+# =========================================================================== how it works
+MATERIAL_COLORS = {"steel": "#5B6F8F", "aluminium": "#A9B4C4", "electronics": ORANGE}
+
+
+def fig_materials(components: list[dict]) -> go.Figure:
+    """Tonnes per MWp of every tracker component, coloured by material."""
+    comp = [c for c in components if c["t_per_mwp"] > 0]
+    comp = sorted(comp, key=lambda c: c["t_per_mwp"])
+    fig = go.Figure()
+    for kind, label in [("steel", "Steel"), ("aluminium", "Aluminium"), ("electronics", "Electronics")]:
+        sub = [c for c in comp if c["kind"] == kind]
+        if not sub:
+            continue
+        fig.add_trace(go.Bar(
+            y=[c["name"] for c in sub], x=[c["t_per_mwp"] for c in sub], orientation="h", name=label,
+            marker={"color": MATERIAL_COLORS[kind], "cornerradius": 4},
+            text=[f"{c['t_per_mwp']:.1f} t" if c["t_per_mwp"] >= 0.1 else "<0.1 t" for c in sub],
+            textposition="outside", textfont={"color": INK}, cliponaxis=False,
+            customdata=[[c["material"], c["origin"]] for c in sub],
+            hovertemplate="%{y}<br>%{customdata[0]} · %{x:.1f} t/MWp<br>Usually made in: %{customdata[1]}"
+                          "<extra></extra>"))
+    fig.update_layout(title="What a 1 MWp tracker is made of (tonnes)", height=360, barmode="stack",
+                      margin={"l": 170, "r": 40}, xaxis_title="tonnes per MWp")
+    fig.update_yaxes(categoryorder="array", categoryarray=[c["name"] for c in comp])
+    return fig
+
+
+# =========================================================================== batteries
+def fig_battery_day(avg: pd.DataFrame, code: str, unit: str) -> go.Figure:
+    """Average day: when the battery charges/discharges, and solar output lost to zero prices."""
+    if avg.empty:
+        return empty()
+    colors = {"charge": NAVY, "discharge": ORANGE, "idle": "#D5DBE5"}
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1, row_heights=[0.55, 0.45],
+                        subplot_titles=(f"Average price by hour ({unit}) · battery charges ■ navy, sells ■ orange",
+                                        "Tracker output (W per kWp) · red = produced at zero or negative prices"))
+    fig.add_trace(go.Bar(x=avg["hour"], y=avg["price"], marker={"color": avg["action"].map(colors),
+                                                                 "cornerradius": 3},
+                         customdata=avg["action"], showlegend=False,
+                         hovertemplate="%{x}:00 · %{y:,.1f} " + unit + " · %{customdata}<extra></extra>"), 1, 1)
+    lost = avg["tracker"] * avg["zero_share"]
+    fig.add_trace(go.Bar(x=avg["hour"], y=avg["tracker"] - lost, name="Sold at a positive price",
+                         marker={"color": "#F6C38A", "cornerradius": 3},
+                         hovertemplate="%{x}:00 · sold %{y:,.0f} W/kWp<extra></extra>"), 2, 1)
+    fig.add_trace(go.Bar(x=avg["hour"], y=lost, name="Produced at ≤ 0 price (curtailed)",
+                         marker={"color": "#C0392B", "cornerradius": 3},
+                         hovertemplate="%{x}:00 · at zero price %{y:,.0f} W/kWp<extra></extra>"), 2, 1)
+    fig.update_layout(barmode="stack", height=500, margin={"t": 110}, legend={"y": 1.12}, bargap=0.15,
+                      title=f"{_name(code)}: a battery's day")
+    fig.update_xaxes(tickmode="array", tickvals=list(range(0, 24, 3)),
+                     ticktext=[f"{h:02d}:00" for h in range(0, 24, 3)], row=2, col=1)
+    for a in fig.layout.annotations:
+        a.update(x=0, xanchor="left", font={"size": 12, "color": MUTED})
+    return fig
+
+
+def fig_battery_markets(bat: pd.DataFrame) -> go.Figure:
+    """Annual arbitrage revenue per MW of battery, with payback as label."""
+    e = bat.sort_values("revenue", ascending=False)
+    fig = go.Figure(go.Bar(
+        x=[_name(c) for c in e["market"]], y=e["revenue"] / 1000,
+        marker={"color": [MARKET_COLORS[c] for c in e["market"]], "cornerradius": 4},
+        text=[f"<b>{r/1000:,.0f}k</b><br>payback {p:,.0f}y" if p == p else f"<b>{r/1000:,.0f}k</b><br>no payback"
+              for r, p in zip(e["revenue"], e["payback"])],
+        textposition="outside", textfont={"color": INK}, cliponaxis=False,
+        hovertemplate="%{x}<br>%{y:,.0f}k USD per MW per year<extra></extra>"))
+    fig.update_layout(title="What a battery earns buying cheap and selling dear<br><sup>USD per MW of "
+                            "battery per year, last 12 months</sup>", height=380, bargap=0.45,
+                      yaxis_title="kUSD per MW per year")
+    fig.update_yaxes(range=[0, e["revenue"].max() / 1000 * 1.3])
+    return fig
+
+
+def fig_curtailment(curt: pd.DataFrame) -> go.Figure:
+    """Share of solar energy produced in zero-price hours: fixed-tilt vs tracker."""
+    e = curt.sort_values("share_fixed")
+    names = [_name(c) for c in e["market"]]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(y=names, x=e["share_fixed"] * 100, name="Fixed-tilt", orientation="h",
+                         marker={"color": FIXED_COLOR, "cornerradius": 4},
+                         text=[f"{v:.1%}" for v in e["share_fixed"]], textposition="outside",
+                         textfont={"color": INK}, cliponaxis=False,
+                         hovertemplate="%{y}: %{x:.1f}% of fixed-tilt energy at ≤0 prices<extra></extra>"))
+    fig.add_trace(go.Bar(y=names, x=e["share_tracker"] * 100, name="Tracker", orientation="h",
+                         marker={"color": TRACKER_COLOR, "cornerradius": 4},
+                         text=[f"{v:.1%}" for v in e["share_tracker"]], textposition="outside",
+                         textfont={"color": INK}, cliponaxis=False,
+                         hovertemplate="%{y}: %{x:.1f}% of tracker energy at ≤0 prices<extra></extra>"))
+    fig.update_layout(title="Share of solar energy produced when the price is zero or negative",
+                      barmode="group", height=380, margin={"l": 110}, xaxis_title="% of annual energy",
+                      bargap=0.3)
+    fig.update_xaxes(range=[0, max(e["share_fixed"].max(), 0.01) * 100 * 1.3])
+    return fig
+
+
+# =========================================================================== supply chain
+COST_GROUPS = {
+    "Factory in China": ("Materials (made in China)", NAVY),
+    "Truck to Shanghai": ("Transport", "#56B4E9"),
+    "Ocean freight": ("Transport", "#56B4E9"),
+    "Port & customs": ("Transport", "#56B4E9"),
+    "Truck to site": ("Transport", "#56B4E9"),
+    "Import tariff": ("Import tariff", "#CC79A7"),
+    "Site preparation": ("Site work & installation", ORANGE),
+    "Installation": ("Site work & installation", ORANGE),
+    "Commissioning": ("Site work & installation", ORANGE),
+}
+
+
+def fig_landed_cost(tab: pd.DataFrame) -> go.Figure:
+    """Delivered-and-installed cost of a tracker per Wp, by cost group and market."""
+    t = tab.assign(group=tab["step"].map(lambda s: COST_GROUPS[s][0]))
+    g = t.groupby(["market", "group"], as_index=False)["cost"].sum()
+    totals = g.groupby("market")["cost"].sum().sort_values()
+    names = {c: _name(c) for c in totals.index}
+    fig = go.Figure()
+    seen = []
+    for step, (grp, color) in COST_GROUPS.items():
+        if grp in seen:
+            continue
+        seen.append(grp)
+        sub = g[g["group"] == grp].set_index("market").reindex(totals.index).fillna(0)
+        fig.add_trace(go.Bar(y=[names[c] for c in sub.index], x=sub["cost"] / 1e6 * 100, name=grp,
+                             orientation="h", marker={"color": color, "cornerradius": 3},
+                             hovertemplate="%{y} · " + grp + ": %{x:.2f} USc/Wp<extra></extra>"))
+    fig.add_trace(go.Scatter(y=[names[c] for c in totals.index], x=totals / 1e6 * 100, mode="text",
+                             text=[f"  <b>{v/1e4:.1f}¢/Wp</b>" for v in totals], textposition="middle right",
+                             textfont={"color": INK}, showlegend=False, hoverinfo="skip", cliponaxis=False))
+    fig.update_layout(barmode="stack", height=400, margin={"l": 110, "r": 60, "b": 100},
+                      title="Made in China, delivered and installed<br><sup>US cents per Wp</sup>",
+                      xaxis_title="US cents per Wp", bargap=0.35,
+                      legend={"y": -0.22, "yanchor": "top", "x": 0, "orientation": "h"})
+    fig.update_xaxes(range=[0, totals.max() / 1e4 * 1.2])
+    return fig
+
+
+def fig_timeline(tab: pd.DataFrame, code: str) -> go.Figure:
+    """Gantt chart of the door-to-door journey for one market."""
+    t = tab[(tab["market"] == code) & (tab["days"] > 0)].copy()
+    colors = [COST_GROUPS[s][1] for s in t["step"]]
+    fig = go.Figure(go.Bar(
+        y=t["step"], x=t["days"], base=t["start"], orientation="h",
+        marker={"color": colors, "cornerradius": 4},
+        text=[f"{d:.0f} d" for d in t["days"]], textposition="inside", insidetextanchor="middle",
+        textfont={"color": "white"}, customdata=t[["detail", "cost"]],
+        hovertemplate="%{y}<br>Day %{base:.0f} → %{x:.0f} days<br>%{customdata[0]}"
+                      "<br>Cost: %{customdata[1]:,.0f} USD/MWp<extra></extra>"))
+    total = int((t["start"] + t["days"]).max())
+    fig.update_yaxes(autorange="reversed")
+    fig.update_layout(title=f"{_name(code)}: order to first kWh in ~{total} days", height=400,
+                      xaxis_title="days since the order", margin={"l": 140}, showlegend=False)
+    return fig
+
+
+def fig_diesel(dz: pd.DataFrame) -> go.Figure:
+    """Latest retail diesel price per market, USD per litre."""
+    if dz.empty:
+        return empty("Diesel data unavailable")
+    e = dz.sort_values("usd", ascending=False)
+    fig = go.Figure(go.Bar(
+        x=[_name(c) for c in e["market"]], y=e["usd"],
+        marker={"color": [MARKET_COLORS[c] for c in e["market"]], "cornerradius": 4},
+        text=[f"<b>${u:.2f}</b><br>{p:,.2f} {MARKETS[c]['currency']}" for u, p, c in
+              zip(e["usd"], e["price"], e["market"])],
+        textposition="outside", textfont={"color": INK}, cliponaxis=False,
+        customdata=[f"{d:%d %b %Y}" for d in pd.to_datetime(e["date"])],
+        hovertemplate="%{x}: %{y:.2f} USD/L<br>price date %{customdata}<extra></extra>"))
+    fig.update_layout(title="Diesel at the pump today (USD per litre)", height=360, bargap=0.45,
+                      yaxis_title="USD per litre")
+    fig.update_yaxes(range=[0, e["usd"].max() * 1.35])
+    return fig
+
+
+def fig_china_share(trade: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
+    """Heatmap: share of each market's imports that come from China, by product (latest year)."""
+    if trade.empty:
+        return empty("Trade data unavailable")
+    year = int(trade["year"].max())
+    t = trade[trade["year"] == year].pivot_table(index=["market", "hs"], columns="partner",
+                                                 values="value_usd", aggfunc="sum").reset_index()
+    t["share"] = t["China"] / t["World"]
+    z = t.pivot(index="hs", columns="market", values="share").reindex(index=list(labels))
+    v = t.pivot(index="hs", columns="market", values="China").reindex(index=list(labels))
+    cols = [c for c in MARKETS if c in z.columns]
+    z, v = z[cols], v[cols]
+    text = [[f"<b>{z.iat[i, j]:.0%}</b><br>${v.iat[i, j]/1e6:,.0f}M" if z.iat[i, j] == z.iat[i, j] else ""
+             for j in range(len(cols))] for i in range(len(z))]
+    fig = go.Figure(go.Heatmap(
+        z=z.values * 100, x=[_name(c) for c in cols], y=[labels[h] for h in z.index], text=text,
+        texttemplate="%{text}", textfont={"size": 12},
+        colorscale=[[0, "#F3F6FB"], [0.5, "#7C9BCB"], [1, NAVY]], zmin=0, zmax=100,
+        colorbar={"title": {"text": "% from China", "side": "right"}, "thickness": 12, "outlinewidth": 0},
+        hovertemplate="%{y} → %{x}<br>%{z:.0f}% of imports come from China<extra></extra>"))
+    fig.update_layout(title=f"How much of what each market imports comes from China ({year}, UN Comtrade)",
+                      height=320, margin={"l": 300})
+    return fig
