@@ -1,0 +1,152 @@
+"""Storage and update orchestration.
+
+The data lives in small flat files under data/ that are versioned in git, so the
+deployed app always starts with a full year of history even on a fresh container.
+Each update re-downloads the last REFRESH_DAYS days and *replaces* those rows, so
+late revisions are picked up and running it twice is harmless. If one source fails,
+the others are still updated and the error is written to the update log.
+"""
+from __future__ import annotations
+
+import threading
+import traceback
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+
+from . import etl
+from .config import (DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES, PRICES_FILE,
+                     PROFILES_FILE, REFRESH_DAYS)
+
+_lock = threading.Lock()
+
+
+# --------------------------------------------------------------------------- readers
+def load_prices() -> pd.DataFrame:
+    if not PRICES_FILE.exists():
+        return pd.DataFrame(columns=["ts_utc", "market", "price"])
+    df = pd.read_csv(PRICES_FILE)
+    df["ts_utc"] = pd.to_datetime(df["ts_utc"], utc=True)
+    df["price"] = df["price"].astype(float)
+    return df
+
+
+def load_fx() -> pd.DataFrame:
+    if not FX_FILE.exists():
+        return pd.DataFrame(columns=["date", "EUR", "USD", "BRL", "MXN"])
+    return pd.read_csv(FX_FILE, parse_dates=["date"])
+
+
+def load_drivers() -> pd.DataFrame:
+    if not DRIVERS_FILE.exists():
+        return pd.DataFrame(columns=["date", "ticker", "value"])
+    return pd.read_csv(DRIVERS_FILE, parse_dates=["date"])
+
+
+def load_profiles() -> pd.DataFrame:
+    return pd.read_csv(PROFILES_FILE)
+
+
+def load_log() -> pd.DataFrame:
+    if not LOG_FILE.exists():
+        return pd.DataFrame(columns=["run_at", "source", "status", "rows", "message"])
+    return pd.read_csv(LOG_FILE)
+
+
+# --------------------------------------------------------------------------- writers
+def _upsert(old: pd.DataFrame, new: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    """Append `new` and keep the latest value for every key (idempotent re-runs)."""
+    if old.empty:
+        out = new
+    else:
+        out = pd.concat([old, new], ignore_index=True).drop_duplicates(keys, keep="last")
+    return out.sort_values(keys).reset_index(drop=True)
+
+
+def _log(entries: list[dict]) -> None:
+    log = pd.concat([load_log(), pd.DataFrame(entries)], ignore_index=True)
+    log.tail(500).to_csv(LOG_FILE, index=False)  # keep the log short
+
+
+def _start_date(dates: pd.Series, full: bool):
+    """First day to download: full history, or the last REFRESH_DAYS before the latest row."""
+    today = etl.utc_today()
+    if full or dates.empty:
+        return today - timedelta(days=HISTORY_DAYS)
+    last = pd.to_datetime(dates, utc=True).max().date()
+    return min(last, today) - timedelta(days=REFRESH_DAYS)
+
+
+def _save_prices(prices: pd.DataFrame) -> None:
+    out = prices.copy()
+    out["ts_utc"] = pd.to_datetime(out["ts_utc"], utc=True).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    out["price"] = out["price"].astype(float).round(3)
+    out.to_csv(PRICES_FILE, index=False, compression="gzip")
+
+
+def update_all(full: bool = False, markets: list[str] | None = None,
+               with_profiles: bool = False, verbose: bool = True) -> list[dict]:
+    """Download what is new from every source. Returns one log entry per source."""
+    with _lock:
+        run_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        entries = []
+        end = etl.utc_today() + timedelta(days=1)  # include tomorrow's day-ahead prices if published
+
+        def record(source, status, rows, msg=""):
+            entries.append({"run_at": run_at, "source": source, "status": status,
+                            "rows": rows, "message": str(msg)[:300]})
+            if verbose:
+                print(f"[{source}] {status} rows={rows} {msg}".strip())
+
+        # Prices, one market at a time, so a failure only affects that market.
+        prices = load_prices()
+        for code in markets or MARKET_CODES:
+            try:
+                start = _start_date(prices.loc[prices["market"] == code, "ts_utc"], full)
+                new = etl.PRICE_FETCHERS[code](start, end)
+                if new.empty:
+                    raise RuntimeError("source returned no rows")
+                prices = _upsert(prices, new, ["market", "ts_utc"])
+                _save_prices(prices)  # save after every market: a later failure loses nothing
+                record(f"prices_{code}", "ok", len(new))
+            except Exception as exc:  # noqa: BLE001 - we want to keep going
+                record(f"prices_{code}", "error", 0, exc)
+                if verbose:
+                    traceback.print_exc()
+        if not prices.empty:
+            cutoff = pd.Timestamp(etl.utc_today() - timedelta(days=HISTORY_DAYS), tz="UTC")
+            _save_prices(prices[pd.to_datetime(prices["ts_utc"], utc=True) >= cutoff])
+
+        # FX
+        try:
+            fx_old = load_fx()
+            fx_new = etl.fetch_fx(_start_date(fx_old["date"], full))
+            _upsert(fx_old, fx_new, ["date"]).to_csv(FX_FILE, index=False)
+            record("fx_ecb", "ok", len(fx_new))
+        except Exception as exc:  # noqa: BLE001
+            record("fx_ecb", "error", 0, exc)
+
+        # Market drivers (steel, aluminium, listed peers)
+        try:
+            dr_old = load_drivers()
+            dr_new = etl.fetch_drivers(_start_date(dr_old["date"], full))
+            if dr_new.empty:
+                raise RuntimeError("Yahoo Finance returned no rows")
+            dr_new["value"] = dr_new["value"].round(4)
+            _upsert(dr_old, dr_new, ["ticker", "date"]).to_csv(DRIVERS_FILE, index=False)
+            record("drivers_yahoo", "ok", len(dr_new))
+        except Exception as exc:  # noqa: BLE001
+            record("drivers_yahoo", "error", 0, exc)
+
+        # Solar profiles change only if the sites change: downloaded on demand.
+        if with_profiles or not PROFILES_FILE.exists():
+            try:
+                prof = etl.fetch_solar_profiles()
+                prof["p"] = prof["p"].round(2)
+                prof.to_csv(PROFILES_FILE, index=False)
+                record("solar_pvgis", "ok", len(prof))
+            except Exception as exc:  # noqa: BLE001
+                record("solar_pvgis", "error", 0, exc)
+
+        _log(entries)
+        return entries
