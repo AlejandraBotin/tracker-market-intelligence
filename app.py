@@ -72,9 +72,14 @@ class Cache:
 DATA = Cache()
 
 
+# Downloads and model training never run at the same time: together they need more memory than
+# the small server the app is deployed on (512 MB) and it would restart.
+BACKGROUND = threading.Lock()
+
+
 def run_update():
-    """Incremental download in a background thread, then swap the cache."""
-    if DATA.updating:
+    """Incremental download in a background thread, swap the cache, then retrain the models."""
+    if DATA.updating or not BACKGROUND.acquire(blocking=False):
         return
     DATA.updating = True
     try:
@@ -82,11 +87,21 @@ def run_update():
         DATA.reload()
     finally:
         DATA.updating = False
-    warm_up(DATA)  # retrain the models on the new data before anyone opens the tabs
+    try:
+        warm_up(DATA)  # retrain the models on the new data before anyone opens the tabs
+    finally:
+        BACKGROUND.release()
+
+
+def warm_up_models():
+    """Train every market's models in the background so the tabs open straight away."""
+    with BACKGROUND:
+        warm_up(DATA)
 
 
 def start_scheduler():
-    """Refresh every 3 hours, and once at start-up if the data is older than 6 hours."""
+    """Refresh every 3 hours. At start-up only train the models, unless the data is more than a day
+    old (the daily GitHub Action keeps the snapshot in the repository fresh)."""
     from apscheduler.schedulers.background import BackgroundScheduler
 
     sched = BackgroundScheduler(timezone="UTC", daemon=True)
@@ -94,8 +109,8 @@ def start_scheduler():
     sched.start()
     log = DATA.log
     last = pd.to_datetime(log["run_at"], utc=True).max() if not log.empty else None
-    if last is None or (pd.Timestamp.now(tz="UTC") - last) > pd.Timedelta(hours=6):
-        threading.Thread(target=run_update, daemon=True).start()
+    stale = last is None or (pd.Timestamp.now(tz="UTC") - last) > pd.Timedelta(hours=24)
+    threading.Thread(target=run_update if stale else warm_up_models, daemon=True).start()
 
 
 # =========================================================================== helpers
@@ -682,8 +697,7 @@ def course_highlights(_, tab="overview", focus="ES", window=365):
 register_course_callbacks(app, DATA)
 
 if os.getenv("ENABLE_SCHEDULER", "1") == "1":
-    start_scheduler()
-    threading.Thread(target=warm_up, args=(DATA,), daemon=True).start()  # models ready before the first visit
+    start_scheduler()  # also trains the models in the background, so they are ready before the first visit
 
 if __name__ == "__main__":
     app.run(debug=False, host="0.0.0.0", port=int(os.getenv("PORT", 8050)))

@@ -198,8 +198,9 @@ def payback_bars(econ: pd.DataFrame) -> go.Figure:
     e = econ.dropna(subset=["payback"]).sort_values("payback", ascending=False)
     fig = go.Figure(go.Bar(y=[_name(c) for c in e["market"]], x=e["payback"], orientation="h",
                            marker_color=[MARKET_COLORS[c] for c in e["market"]],
-                           text=[f"{v:.1f} yrs" for v in e["payback"]], textposition="outside"))
-    fig.update_layout(title="Payback of the tracker's extra cost", xaxis_title="Years", bargap=0.4, height=380)
+                           text=[f"{v:.1f} yrs" for v in e["payback"]], textposition="outside", cliponaxis=False))
+    fig.update_layout(title="Payback of the tracker's extra cost", xaxis_title="Years", bargap=0.4, height=380,
+                      margin={"l": 120, "r": 60}, xaxis={"range": [0, float(e["payback"].max()) * 1.2]})
     return fig
 
 
