@@ -398,8 +398,9 @@ def register_course_callbacks(app, data):
                 status, when, msg = last["status"], madrid(last["run_at"]), last["message"]
             latest = madrid(last_point[src[7:]]) if src.startswith("prices_") and \
                 src[7:] in getattr(last_point, "index", []) else ""
-            badge = html.Span("● OK" if status == "ok" else ("● Error" if status == "error" else status),
-                              className=f"badge {'ok' if status == 'ok' else 'err' if status == 'error' else ''}")
+            labels = {"ok": "● OK", "error": "● Error", "stale": "● Last value"}
+            css = {"ok": "ok", "error": "err", "stale": "stale"}
+            badge = html.Span(labels.get(status, status), className=f"badge {css.get(status, '')}")
             rows.append([label, html.Td(badge), when, latest,
                          html.Td(str(msg) if str(msg) != "nan" else "", className="msg")])
         src_tbl = table(["Source", "Status", "Last run (Madrid time)", "Latest price hour (Madrid time)",

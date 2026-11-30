@@ -177,6 +177,7 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .badge { font-weight: 600; font-size: 12px; }
 .badge.ok { color: var(--ok); }
 .badge.err { color: var(--err); }
+.badge.stale { color: #B26A00; }
 
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 1200px) {
