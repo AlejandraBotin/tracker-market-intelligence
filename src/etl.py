@@ -298,9 +298,22 @@ def diesel_spain() -> pd.DataFrame:
     return pd.DataFrame({"date": [day], "market": "ES", "price": [sum(vals) / len(vals)]})
 
 
+def _get_content(url: str) -> bytes:
+    """Download a file; if the site drops the connection (some government sites block servers
+    in the cloud), retry once like a browser does with curl_cffi."""
+    try:
+        return _get(url, retries=2).content
+    except RuntimeError:
+        from curl_cffi import requests as creq
+
+        r = creq.get(url, impersonate="chrome", timeout=120)
+        r.raise_for_status()
+        return r.content
+
+
 def diesel_italy() -> pd.DataFrame:
     """Average self-service 'Gasolio' price over Italian stations, daily (MIMIT open data)."""
-    raw = _get("https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv").text
+    raw = _get_content("https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv").decode("utf-8", "replace")
     first, body = raw.split("\n", 1)
     df = pd.read_csv(io.StringIO(body), sep="|")
     g = df[(df["descCarburante"] == "Gasolio") & (df["isSelf"] == 1)]["prezzo"]
@@ -323,7 +336,7 @@ def diesel_brazil() -> pd.DataFrame:
     """Average 'Diesel S10' price from the ANP weekly survey (last 4 weeks), BRL/litre."""
     url = ("https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/"
            "shpc/qus/ultimas-4-semanas-diesel-gnv.csv")
-    df = pd.read_csv(io.BytesIO(_get(url).content), sep=";", encoding="utf-8-sig", decimal=",")
+    df = pd.read_csv(io.BytesIO(_get_content(url)), sep=";", encoding="utf-8-sig", decimal=",")
     df = df[df["Produto"] == "DIESEL S10"]
     df["date"] = pd.to_datetime(df["Data da Coleta"], dayfirst=True)
     week = df["date"].dt.to_period("W-SAT").dt.end_time.dt.normalize()

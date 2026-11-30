@@ -242,7 +242,13 @@ def update_all(full: bool = False, markets: list[str] | None = None,
                 diesel = _upsert(diesel, new, ["market", "date"])
                 record(f"diesel_{code}", "ok", len(new))
             except Exception as exc:  # noqa: BLE001
-                record(f"diesel_{code}", "error", 0, exc)
+                have = diesel[diesel["market"] == code]
+                if have.empty:
+                    record(f"diesel_{code}", "error", 0, exc)
+                else:  # the app keeps using the last price it downloaded
+                    last_day = pd.to_datetime(have["date"]).max()
+                    record(f"diesel_{code}", "stale", 0,
+                           f"Source not reachable this time; using the last price, from {last_day:%d %b %Y}")
         diesel.to_csv(DIESEL_FILE, index=False)
 
         # Annual trade statistics: refreshed with the static data or when missing.
