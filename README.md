@@ -44,14 +44,14 @@ A dashboard that downloads power prices from **5 markets** 🇪🇸 🇮🇹 �
 
 ## 🗓️ Work plan
 
-| | When | What |
+| | Phase | What |
 |---|---|---|
-| 📝 | Oct 2026 | Proposal and repository |
-| 🧪 | Oct 2026 | First prototype, built locally |
-| 🔁 | Nov 2026 | Investor version: live prices, tracker value, tests (several local iterations) |
-| 🎓 | 28 Nov 2026 | Course-method tabs, machine learning, deploy on Render |
-| 🎤 | 30 Nov 2026 | Presentation |
-| 🔧 | Dec 2026 | Better forecasts: holidays, gas, hydro and grid forecasts, 3 years of history |
+| 📝 | Proposal | Idea, proposal and repository |
+| 🧪 | Prototype | First version of the dashboard, built locally |
+| 🔁 | Iterations | Live prices, tracker value, animations and tests, improved over several versions |
+| 🎓 | Course methods | Tabs built with the course methods and machine learning |
+| ☁️ | Deployment | Public app on Render, REST API and daily automatic updates |
+| 🔧 | Improvements | Better forecasts and a faster, lighter app |
 
 ---
 
