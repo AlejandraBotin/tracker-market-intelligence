@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 import requests
 
-from .config import DRIVER_TICKERS, MARKETS, WEATHER_POINTS, WIND_RATED_KMH
+from .config import DRIVER_TICKERS, GAS_BY_MARKET, MARKETS, WEATHER_POINTS, WIND_RATED_KMH
 
 UA = {"User-Agent": "Mozilla/5.0 (tracker-market-intelligence; academic project)"}
 TIMEOUT = 60
@@ -35,7 +35,7 @@ def _get(url: str, params: dict | None = None, retries: int = 3, pause: float = 
                 continue
             r.raise_for_status()
             return r
-        except requests.RequestException as exc:  # network hiccup: wait and retry
+        except requests.RequestException as exc:
             last = exc
             time.sleep(pause * (attempt + 1))
     raise RuntimeError(f"{url} failed after {retries} attempts: {last}")
@@ -59,7 +59,6 @@ def _to_hourly(df: pd.DataFrame, market: str) -> pd.DataFrame:
     return out[["ts_utc", "market", "price"]]
 
 
-# =========================================================================== prices
 def fetch_spain(start: date, end: date) -> pd.DataFrame:
     """Spain: day-ahead spot price from Red Eléctrica's REData API (15-min since Oct-2025)."""
     url = "https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real"
@@ -68,7 +67,7 @@ def fetch_spain(start: date, end: date) -> pd.DataFrame:
         params = {"start_date": f"{lo}T00:00", "end_date": f"{hi}T23:59", "time_trunc": "hour"}
         js = _get(url, params).json()
         for serie in js.get("included", []):
-            if serie["id"] == "600":  # "Precio mercado spot"
+            if serie["id"] == "600":
                 rows += [(v["datetime"], v["value"]) for v in serie["attributes"]["values"]]
     df = pd.DataFrame(rows, columns=["ts_utc", "price"])
     return _to_hourly(df, "ES")
@@ -81,7 +80,7 @@ def fetch_italy(start: date, end: date) -> pd.DataFrame:
     for lo, hi in _chunks(start, end, 31):
         js = _get(url, {"bzn": "IT-North", "start": str(lo), "end": str(hi)}, retries=5, pause=15).json()
         rows += list(zip(js.get("unix_seconds", []), js.get("price", [])))
-        time.sleep(6)  # the API rate-limits bursts
+        time.sleep(6)
     df = pd.DataFrame(rows, columns=["ts_utc", "price"])
     df["ts_utc"] = pd.to_datetime(df["ts_utc"], unit="s", utc=True)
     return _to_hourly(df, "IT")
@@ -101,13 +100,90 @@ def fetch_us(start: date, end: date) -> pd.DataFrame:
         content = _get(url, params, pause=8).content
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
             name = zf.namelist()[0]
-            if not name.endswith(".csv"):  # OASIS returns an XML error file inside the zip
+            if not name.endswith(".csv"):
                 raise RuntimeError(zf.read(name)[:300].decode("utf-8", "ignore"))
             part = pd.read_csv(zf.open(name))
         part = part[part["LMP_TYPE"] == "LMP"]
         frames.append(pd.DataFrame({"ts_utc": part["INTERVALSTARTTIME_GMT"], "price": part["MW"]}))
-        time.sleep(5)  # OASIS allows roughly one request every 5 seconds
+        time.sleep(5)
     return _to_hourly(pd.concat(frames, ignore_index=True), "US")
+
+
+def _oasis(query: str, lo: date, hi: date, extra: dict) -> pd.DataFrame:
+    """One CAISO OASIS report (zipped CSV) for the days lo..hi."""
+    params = {"queryname": query, "version": 1, "resultformat": 6,
+              "startdatetime": f"{lo:%Y%m%d}T08:00-0000",
+              "enddatetime": f"{hi + timedelta(days=1):%Y%m%d}T08:00-0000", **extra}
+    error = ""
+    for attempt in range(4):
+        content = _get("https://oasis.caiso.com/oasisapi/SingleZip", params, pause=8).content
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            name = zf.namelist()[0]
+            if name.endswith(".csv"):
+                return pd.read_csv(zf.open(name))
+            error = zf.read(name)[:600].decode("utf-8", "ignore")
+        if "<m:ERR_CODE>1000<" in error:
+            return pd.DataFrame()
+        time.sleep(10 * (attempt + 1))
+    raise RuntimeError(error)
+
+
+def fetch_caiso_forecasts(start: date, end: date) -> pd.DataFrame:
+    """CAISO day-ahead forecasts for each day, published the day before: total load (daily average
+    MW) and solar and wind output in the SP15 hub (daily average MW)."""
+    frames = []
+    for lo, hi in _chunks(start, end, 30):
+        parts = []
+        load = _oasis("SLD_FCST", lo, hi, {"market_run_id": "DAM"})
+        if not load.empty:
+            load = load[load["TAC_AREA_NAME"] == "CA ISO-TAC"]
+            parts.append(load.groupby("OPR_DT")["MW"].mean().rename("load_fcst"))
+        time.sleep(5)
+        ren = _oasis("SLD_REN_FCST", lo, hi, {"market_run_id": "DAM"})
+        if not ren.empty:
+            ren = ren[ren["TRADING_HUB"] == "SP15"]
+            ren_d = ren.pivot_table(index="OPR_DT", columns="RENEWABLE_TYPE", values="MW", aggfunc="mean")
+            ren_d.columns = [f"{c.lower()}_fcst" for c in ren_d.columns]
+            parts.append(ren_d)
+        if parts:
+            frames.append(pd.concat(parts, axis=1))
+        time.sleep(5)
+    if not frames:
+        return pd.DataFrame(columns=["date", "load_fcst", "solar_fcst", "wind_fcst"])
+    out = pd.concat(frames).rename_axis("date").reset_index()
+    out["date"] = pd.to_datetime(out["date"])
+    return out.groupby("date", as_index=False).mean()
+
+
+def fetch_gas(start: date) -> pd.DataFrame:
+    """Daily gas futures closes: Dutch TTF (Europe) and Henry Hub (US), long format."""
+    import yfinance as yf
+
+    rows = []
+    for ticker in sorted(set(GAS_BY_MARKET.values())):
+        h = yf.Ticker(ticker).history(start=str(start))["Close"].dropna()
+        rows.append(pd.DataFrame({"date": pd.to_datetime(h.index.date), "name": ticker, "value": h.values}))
+    return pd.concat(rows, ignore_index=True)
+
+
+def fetch_ons_hydro(start: date) -> pd.DataFrame:
+    """Brazil's daily reservoir storage (% of max), inflows (% of the long-term average) and demand,
+    Northeast and Southeast subsystems, from ONS open data. Long format."""
+    base = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/"
+    specs = [("ear", "ear_subsistema_di/EAR_DIARIO_SUBSISTEMA_{y}.csv", "ear_data", "ear_verif_subsistema_percentual"),
+             ("ena", "ena_subsistema_di/ENA_DIARIO_SUBSISTEMA_{y}.csv", "ena_data", "ena_bruta_regiao_percentualmlt"),
+             ("load", "carga_energia_di/CARGA_ENERGIA_{y}.csv", "din_instante", "val_cargaenergiamwmed")]
+    rows = []
+    for key, path, date_col, col in specs:
+        for y in range(start.year, utc_today().year + 1):
+            df = pd.read_csv(io.BytesIO(_get(base + path.format(y=y)).content), sep=";")
+            df["id_subsistema"] = df["id_subsistema"].astype(str).str.strip()
+            df = df[df["id_subsistema"].isin(["NE", "SE"])]
+            rows.append(pd.DataFrame({"date": pd.to_datetime(df[date_col]).dt.normalize(),
+                                      "name": key + "_" + df["id_subsistema"], "value": df[col].astype(float)}))
+    out = pd.concat(rows, ignore_index=True)
+    out = out[out["date"] >= pd.Timestamp(start)]
+    return out.groupby(["date", "name"], as_index=False)["value"].mean()
 
 
 def fetch_brazil(start: date, end: date) -> pd.DataFrame:
@@ -155,7 +231,6 @@ PRICE_FETCHERS = {
 }
 
 
-# =========================================================================== FX
 def fetch_fx(start: date) -> pd.DataFrame:
     """ECB reference rates: units of USD, BRL and MXN per 1 EUR (business days)."""
     url = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+BRL+MXN.EUR.SP00.A"
@@ -169,10 +244,9 @@ def fetch_fx(start: date) -> pd.DataFrame:
     return wide[["date", "EUR", "USD", "BRL", "MXN"]]
 
 
-# =========================================================================== drivers
 def fetch_drivers(start: date) -> pd.DataFrame:
     """Daily closes for steel, aluminium and listed tracker peers (Yahoo Finance)."""
-    import yfinance as yf  # imported lazily: optional at runtime
+    import yfinance as yf
 
     data = yf.download(list(DRIVER_TICKERS), start=str(start), progress=False, auto_adjust=True)
     close = data["Close"] if isinstance(data.columns, pd.MultiIndex) else data
@@ -182,7 +256,6 @@ def fetch_drivers(start: date) -> pd.DataFrame:
     return long[long["ticker"].isin(DRIVER_TICKERS)].reset_index(drop=True)
 
 
-# =========================================================================== weather
 def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataFrame:
     """Daily weather of a market: wind at 100 m (and a wind-power factor) averaged over its wind
     points, solar radiation over its solar points and temperature over its demand points.
@@ -196,11 +269,11 @@ def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataF
         js = _get(url, {**params, "latitude": ",".join(str(p[0]) for p in pts),
                         "longitude": ",".join(str(p[1]) for p in pts),
                         "hourly": var + suffix, "timezone": MARKETS[code]["tz"]}).json()
-        js = js if isinstance(js, list) else [js]  # one element per point
+        js = js if isinstance(js, list) else [js]
         hourly = pd.concat([pd.DataFrame(x["hourly"]) for x in js], ignore_index=True)
         hourly = hourly.rename(columns={var + suffix: var})
         cols = {group: (var, "mean"), "n": (var, "size")}
-        if group == "wind":   # power of a turbine ~ speed³ up to its rated speed, then flat
+        if group == "wind":
             hourly["cf"] = (hourly[var] / WIND_RATED_KMH).clip(upper=1) ** 3
             cols["windcf"] = ("cf", "mean")
         hourly["date"] = pd.to_datetime(hourly["time"]).dt.normalize()
@@ -238,7 +311,6 @@ def fetch_weather_dayahead(code: str, start: date, end: date) -> pd.DataFrame:
     return d1[["date", "market", "wind", "windcf", "sun", "temp"]].sort_values("date").reset_index(drop=True)
 
 
-# =========================================================================== solar profiles
 def _pvgis(lat: float, lon: float, tracker: bool) -> pd.DataFrame:
     """Hourly PV output (W per kWp) for 2018-2020 from the EU JRC PVGIS API."""
     params = {
@@ -246,9 +318,9 @@ def _pvgis(lat: float, lon: float, tracker: bool) -> pd.DataFrame:
         "startyear": 2018, "endyear": 2020, "outputformat": "json",
     }
     if tracker:
-        params["trackingtype"] = 1          # single horizontal axis, north-south (standard utility tracker)
+        params["trackingtype"] = 1
     else:
-        params["optimalinclination"] = 1    # fixed tilt at the optimal angle, facing the equator
+        params["optimalinclination"] = 1
         params["aspect"] = 0 if lat >= 0 else 180
     js = _get("https://re.jrc.ec.europa.eu/api/v5_3/seriescalc", params).json()
     df = pd.DataFrame(js["outputs"]["hourly"])
@@ -277,9 +349,6 @@ def fetch_solar_profiles() -> pd.DataFrame:
     return res[["market", "kind", "month", "hour", "p"]]
 
 
-# =========================================================================== diesel
-# Retail diesel price per litre in local currency. Trucks move every tracker from the port
-# to the site, so this feeds the door-to-door cost. Each source is official and free.
 LITRES_PER_GALLON = 3.78541
 
 
@@ -287,8 +356,6 @@ def diesel_spain() -> pd.DataFrame:
     """Average 'Gasóleo A' price over ~11,000 Spanish stations, live (Ministry for Energy)."""
     url = ("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/"
            "PreciosCarburantes/EstacionesTerrestres/")
-    # The ministry's server uses a TLS setup that Python's OpenSSL rejects; curl_cffi (shipped
-    # with yfinance) negotiates it like a browser does.
     from curl_cffi import requests as creq
 
     js = creq.get(url, headers={"Accept": "application/json"}, impersonate="chrome", timeout=120).json()
@@ -317,7 +384,7 @@ def diesel_italy() -> pd.DataFrame:
     first, body = raw.split("\n", 1)
     df = pd.read_csv(io.StringIO(body), sep="|")
     g = df[(df["descCarburante"] == "Gasolio") & (df["isSelf"] == 1)]["prezzo"]
-    g = g[(g > 0.5) & (g < 5)]  # drop obvious typos
+    g = g[(g > 0.5) & (g < 5)]
     day = pd.to_datetime(first.replace("Estrazione del", "").strip())
     return pd.DataFrame({"date": [day], "market": "IT", "price": [g.mean()]})
 
@@ -327,7 +394,7 @@ def diesel_us() -> pd.DataFrame:
     raw = _get("https://www.eia.gov/dnav/pet/hist_xls/EMD_EPD2D_PTE_NUS_DPGw.xls").content
     df = pd.read_excel(io.BytesIO(raw), sheet_name="Data 1", skiprows=2)
     df.columns = ["date", "price"]
-    df = df.dropna().tail(110)  # ~2 years of weeks
+    df = df.dropna().tail(110)
     return pd.DataFrame({"date": pd.to_datetime(df["date"]), "market": "US",
                          "price": df["price"].astype(float) / LITRES_PER_GALLON})
 
@@ -362,7 +429,6 @@ DIESEL_FETCHERS = {"ES": diesel_spain, "IT": diesel_italy, "US": diesel_us,
                    "BR": diesel_brazil, "MX": diesel_mexico}
 
 
-# =========================================================================== trade with China
 COMTRADE_CODES = {"ES": 724, "IT": 380, "US": 842, "BR": 76, "MX": 484}
 HS_CODES = {
     "7308": "Steel structures (tracker tubes, piles, frames)",
@@ -376,7 +442,7 @@ def fetch_china_trade(years=(2022, 2023, 2024)) -> pd.DataFrame:
     url = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
     rev = {v: k for k, v in COMTRADE_CODES.items()}
     rows = []
-    for year in years:  # the free preview API accepts one period per call
+    for year in years:
         params = {"reporterCode": ",".join(map(str, COMTRADE_CODES.values())), "period": year,
                   "partnerCode": "156,0", "cmdCode": ",".join(HS_CODES), "flowCode": "M"}
         js = _get(url, params, pause=5).json()

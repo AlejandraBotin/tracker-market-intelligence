@@ -1,10 +1,10 @@
 """Smoke test: the app imports and every callback returns without errors on the stored data."""
 import os
 
-os.environ["ENABLE_SCHEDULER"] = "0"  # never hit the network from tests
+os.environ["ENABLE_SCHEDULER"] = "0"
 
-import app as dash_app  # noqa: E402
-from src.config import DEFAULTS, MARKET_CODES  # noqa: E402
+import app as dash_app
+from src.config import DEFAULTS, MARKET_CODES
 
 
 def _callback(output_id):
@@ -40,7 +40,14 @@ def test_course_tabs():
                                         DEFAULTS["wacc"], DEFAULTS["life"], 0, DEFAULTS["gain_realised"])
     assert len(out) == 5
     for key in ("linear", "elasticnet", "forest"):
-        assert len(_callback("f-kpis.children")(1, 1, "MX", key)) == 6
+        assert len(_callback("f-kpis.children")(1, 1, "MX", key)) == 5
     for k in (2, 3, 6):
         assert len(_callback("k-elbow.figure")(1, 1, 365, "ES", k)) == 7
     assert len(_callback("d-sources.children")(1, "data")) == 2
+
+
+def test_each_tab_shows_only_its_selectors():
+    show = dash_app.show_controls
+    assert show("overview") == (None, None, None, None, None)
+    assert show("forecast")[:4] == ({"display": "none"},) * 3 + (None,)
+    assert show("data")[4] == {"display": "none"}

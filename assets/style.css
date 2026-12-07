@@ -1,4 +1,3 @@
-/* Tracker Market Intelligence: brand styles (navy + orange) */
 :root {
   --navy: #0F377D;
   --navy-dark: #0A2557;
@@ -11,7 +10,6 @@
   --ok: #1E8E5A;
   --err: #C0392B;
   --radius: 12px;
-  /* Dash 4 component theme: brand colours for sliders, dropdowns, checkboxes */
   --Dash-Fill-Interactive-Strong: #FF8200;
   --Dash-Fill-Interactive-Weak: rgba(255, 130, 0, 0.12);
   --Dash-Text-Primary: #0F377D;
@@ -27,7 +25,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ------------------------------------------------------------------ header */
 header {
   background: linear-gradient(100deg, var(--navy-dark) 0%, var(--navy) 70%);
   color: white;
@@ -76,7 +73,6 @@ header p { margin: 2px 0 0; color: #C9D5EC; font-size: 13px; }
   padding: 4px 0; cursor: pointer; text-decoration: underline;
 }
 
-/* ------------------------------------------------------------------ layout */
 main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .controls {
   display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end;
@@ -107,7 +103,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .disclaimer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 24px; }
 
-/* ------------------------------------------------------------------ tabs */
 .tabs { border-bottom: 1px solid var(--grid) !important; margin-bottom: 18px; }
 .tab {
   background: transparent !important; border: none !important; color: var(--muted) !important;
@@ -119,7 +114,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
   background: transparent !important;
 }
 
-/* ------------------------------------------------------------------ overview */
 .headline {
   background: var(--card); border-radius: var(--radius); padding: 22px 26px; margin-bottom: 16px;
   border-left: 6px solid var(--orange);
@@ -148,14 +142,12 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .thesis li { margin-bottom: 12px; line-height: 1.5; }
 .thesis b { color: var(--navy); }
 
-/* ------------------------------------------------------------------ prices */
 .chips label {
   display: inline-flex !important; align-items: center; gap: 6px; margin: 0 8px 6px 0;
   padding: 5px 12px; border: 1px solid var(--grid); border-radius: 999px; cursor: pointer; font-weight: 500;
 }
 .toggle label { font-size: 13px; color: var(--muted); cursor: pointer; }
 
-/* ------------------------------------------------------------------ value */
 .value-layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
 .assumptions { align-self: start; position: sticky; top: 12px; }
 .slider-block { margin: 14px 0 8px; }
@@ -165,7 +157,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .slider-block .dash-range-slider-input { display: none; }
 .value-main { min-width: 0; }
 
-/* ------------------------------------------------------------------ tables */
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
   letter-spacing: 0.4px; padding: 8px 10px; border-bottom: 2px solid var(--grid); }
@@ -179,7 +170,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .badge.err { color: var(--err); }
 .badge.stale { color: #B26A00; }
 
-/* ------------------------------------------------------------------ responsive */
 @media (max-width: 1200px) {
   .kpi-grid { grid-template-columns: repeat(3, 1fr); }
 }
@@ -195,7 +185,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
   .kpi-grid { grid-template-columns: 1fr; }
 }
 
-/* ------------------------------------------------------------------ animations ("videos") */
 .grid-anim { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(260px, 1fr); gap: 16px; margin-bottom: 16px; }
 .anim-box { background: var(--card); border-radius: var(--radius); padding: 10px;
   box-shadow: 0 1px 2px rgba(15, 55, 125, 0.06), 0 4px 16px rgba(15, 55, 125, 0.04); min-width: 0; }
@@ -229,7 +218,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .api-list { margin: 8px 0 0; padding-left: 18px; line-height: 1.9; font-size: 13px; color: var(--muted); }
 .api-link { font-family: ui-monospace, Menlo, monospace; color: var(--navy); font-weight: 600; }
 
-/* ------------------------------------------------------------------ showcase tab: jump links and footer */
 .nav-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .nav-row .eyebrow { margin-right: 6px; }
 .nav-chip { display: inline-block; padding: 5px 12px; border-radius: 999px; background: var(--card);
@@ -242,7 +230,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
 .tab-footer .ai-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #D5DCEA; color: var(--muted); }
 .tab-footer .ai-note b { color: var(--ink); }
 
-/* ------------------------------------------------------------------ course tabs */
 .tab.course { font-weight: 500 !important; }
 .btn-primary { background: var(--orange); color: white; border: none; border-radius: 8px; padding: 9px 20px;
   font: inherit; font-weight: 700; cursor: pointer; }

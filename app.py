@@ -33,7 +33,6 @@ from src.etl import HS_CODES
 from src.ui import card, fmt_money, madrid, section_title, unit_label
 
 
-# =========================================================================== data cache
 class Cache:
     """Loads the flat files once and recomputes derived tables only when the data changes."""
 
@@ -53,6 +52,7 @@ class Cache:
         self.weather = store.load_weather()
         self.model_history = store.load_model_history()
         self.weather_d1 = store.load_dayahead()
+        self.price_drivers = store.price_drivers()
         self.log = store.load_log()
         self._conv = {}
         self.version += 1
@@ -72,8 +72,6 @@ class Cache:
 DATA = Cache()
 
 
-# Downloads and model training never run at the same time: together they need more memory than
-# the small server the app is deployed on (512 MB) and it would restart.
 BACKGROUND = threading.Lock()
 
 
@@ -88,7 +86,7 @@ def run_update():
     finally:
         DATA.updating = False
     try:
-        warm_up(DATA)  # retrain the models on the new data before anyone opens the tabs
+        warm_up(DATA)
     finally:
         BACKGROUND.release()
 
@@ -113,7 +111,6 @@ def start_scheduler():
     threading.Thread(target=run_update if stale else warm_up_models, daemon=True).start()
 
 
-# =========================================================================== helpers
 def capture(window_days: int) -> pd.DataFrame:
     conv = model.last_days(DATA.conv("USD"), window_days)
     return model.capture_prices(conv, DATA.profiles)
@@ -148,10 +145,19 @@ def slider(id_, label, lo, hi, step, value, marks):
 
 
 def control(label, component, cls="control control-dd"):
-    return html.Div([html.Label(label), component], className=cls)
+    return html.Div([html.Label(label), component], className=cls, id=f"ctl-{component.id}")
 
 
-# =========================================================================== layout
+CONTROLS_BY_TAB = {
+    "overview": ["unit", "window", "design", "focus"],
+    "prices": ["unit", "window", "focus"],
+    "value": ["window", "design"],
+    "forecast": ["focus"],
+    "daytypes": ["window", "focus"],
+    "data": [],
+}
+
+
 LOGO = html.Div([html.Span(className="logo-sun"), html.Span(className="logo-bar")], className="logo")
 
 header = html.Header([
@@ -183,7 +189,7 @@ controls = html.Div([
     control("Focus market", dcc.Dropdown(id="focus", value="ES", clearable=False, searchable=False,
                                          options=[{"label": f"{MARKETS[c]['flag']}  {MARKETS[c]['name']}",
                                                    "value": c} for c in MARKET_CODES])),
-], className="controls")
+], className="controls", id="controls")
 
 NAV = [("s-case", "The case"), ("s-tracker", "How a tracker works"), ("s-designs", "4 designs"),
        ("s-journey", "China to site"), ("s-supply", "Supply chain"), ("s-battery", "Batteries"),
@@ -192,7 +198,6 @@ NAV = [("s-case", "The case"), ("s-tracker", "How a tracker works"), ("s-designs
 tab_showcase = html.Div([
     html.Div([html.Span("JUMP TO", className="eyebrow")] +
              [html.A(t, href=f"#{i}", className="nav-chip") for i, t in NAV], className="nav-row"),
-    # ------------------------------------------------------------------ investment case
     html.Div(id="s-case"),
     html.Div(id="headline", className="headline"),
     html.Div(id="kpi-cards", className="kpi-grid"),
@@ -201,7 +206,6 @@ tab_showcase = html.Div([
               dcc.Graph(id="g-map", config={"displayModeBar": False})], "span-2"),
         card([html.H3("Investment thesis"), html.Div(id="thesis")], "thesis-card"),
     ], className="grid-3"),
-    # ------------------------------------------------------------------ how a tracker works
     html.Div(section_title("How a solar tracker works",
                            "A tracker is a steel structure with a small motor that turns a row of solar panels "
                            "to follow the sun from east to west. Press play: both plants see the same sun and "
@@ -222,7 +226,6 @@ tab_showcase = html.Div([
         card([dcc.Graph(id="g-materials", config={"displayModeBar": False})]),
         card([html.H3("The parts, one by one"), html.Div(id="parts-table")]),
     ], className="grid-2"),
-    # ------------------------------------------------------------------ designs
     html.Div(section_title("Four ways to build a tracker",
                            "All four follow the sun the same way. They differ in how many panels sit on each row "
                            "(1P = one panel in portrait, 2P = two) and how many rows share one motor. That "
@@ -236,7 +239,6 @@ tab_showcase = html.Div([
         card([dcc.Graph(id="g-design-specs", config={"displayModeBar": False})]),
         card([dcc.Graph(id="g-design-fit", config={"displayModeBar": False})]),
     ], className="grid-2"),
-    # ------------------------------------------------------------------ door to door
     html.Div(section_title("From a factory in China to the first kWh",
                            "Most tracker parts are made in China. Follow one order door to door: the route, the "
                            "tariff, the diesel for the trucks and the land where it is built all change by "
@@ -245,7 +247,6 @@ tab_showcase = html.Div([
         html.Div(id="how-journey", className="anim-box"),
         card([html.H3(id="country-title"), html.Div(id="country-facts")], "side-card"),
     ], className="grid-anim"),
-    # ------------------------------------------------------------------ supply chain
     html.Div(section_title("Supply chain: China, tariffs, diesel",
                            "What it costs to bring a tracker made in China to a working plant. Live: diesel at "
                            "the pump in every country, aluminium price, exchange rates. Editable: Chinese steel "
@@ -282,7 +283,6 @@ tab_showcase = html.Div([
         card([dcc.Graph(id="g-fx", config={"displayModeBar": False})]),
     ], className="grid-2"),
     card([dcc.Graph(id="g-peers", config={"displayModeBar": False})]),
-    # ------------------------------------------------------------------ batteries
     html.Div(section_title("The battery opportunity",
                            "Solar is so abundant at midday that prices fall to zero or below and energy is thrown "
                            "away (curtailed). A battery next to the tracker plant stores that cheap energy and "
@@ -310,7 +310,6 @@ tab_showcase = html.Div([
         card([dcc.Graph(id="g-curtail", config={"displayModeBar": False})]),
     ], className="grid-2"),
     card([html.H3("Battery and curtailment by market"), html.Div(id="bat-table")]),
-    # ------------------------------------------------------------------ course models applied
     html.Div(section_title("Course models at work",
                            "Two results of the course tabs applied to the investment case: a machine-learning "
                            "forecast of next week's price and the K-Means 'types of day'. Full detail in the "
@@ -319,7 +318,6 @@ tab_showcase = html.Div([
         card([dcc.Graph(id="hl-forecast", config={"displayModeBar": False}), html.P(id="hl-fc-note", className="note")]),
         card([dcc.Graph(id="hl-donut", config={"displayModeBar": False}), html.P(id="hl-km-note", className="note")]),
     ], className="grid-2"),
-    # ------------------------------------------------------------------ provenance and AI disclaimer
     html.Div([
         html.H3("About this tab"),
         html.P("The animations, diagrams and the supply-chain and battery models in this tab come from a work "
@@ -336,8 +334,8 @@ tab_showcase = html.Div([
 
 app = Dash(__name__, title="Tracker Market Intelligence", update_title=None,
            external_stylesheets=["https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"])
-server = app.server  # needed by gunicorn
-register_api(server, DATA)  # REST API on the same server: /api, /api/prices/ES, /api/economics, ...
+server = app.server
+register_api(server, DATA)
 
 
 def tab(label, value, children, course=False):
@@ -363,7 +361,16 @@ app.layout = html.Div([
 ])
 
 
-# =========================================================================== callbacks
+@app.callback(Output("ctl-unit", "style"), Output("ctl-window", "style"), Output("ctl-design", "style"),
+              Output("ctl-focus", "style"), Output("controls", "style"), Input("tabs", "value"))
+def show_controls(tab):
+    """Each tab shows only the selectors that change what it displays."""
+    used = CONTROLS_BY_TAB.get(tab, [])
+    hide = {"display": "none"}
+    styles = [None if c in used else hide for c in ("unit", "window", "design", "focus")]
+    return (*styles, None if used else hide)
+
+
 @app.callback(Output("version", "data"), Output("last-update", "children"),
               Output("btn-refresh", "children"), Output("clock", "children"),
               Input("tick", "n_intervals"), Input("btn-refresh", "n_clicks"), State("version", "data"))
@@ -462,7 +469,6 @@ def overview(_, unit, window, design=BASE_DESIGN, tab="overview"):
     return headline, cards, gx.fig_uplift(econ), thesis
 
 
-# --------------------------------------------------------------------------- how it works
 MATERIAL_PILL = {"steel": ("Steel", "#5B6F8F"), "aluminium": ("Aluminium", "#A9B4C4"),
                  "electronics": ("Electronics", ORANGE)}
 
@@ -521,7 +527,6 @@ def how_tab(_, tab="overview", focus="ES", window=365, design=BASE_DESIGN):
         html.Div([html.Span("🌳", className="fi"), html.Div([html.B(s["vegetation"]), html.Br(),
                   html.Span(f"{s['terrain']}. {s['soil']}")])], className="fact"),
     ])
-    # four designs compared, best feasible design for the focus market
     cmp = designs.compare(capture(window), DEFAULTS["capex_premium"], DEFAULTS["opex_premium"],
                           DEFAULTS["wacc"], DEFAULTS["life"], 0, DEFAULTS["gain_realised"])
     best = designs.best_design(cmp)
@@ -551,8 +556,7 @@ def how_tab(_, tab="overview", focus="ES", window=365, design=BASE_DESIGN):
             gx.fig_design_fit(cmp, TRACKER_TYPES))
 
 
-# --------------------------------------------------------------------------- batteries
-HOME_MWH = 3.5  # average household consumption per year (order of magnitude, EU/LatAm)
+HOME_MWH = 3.5
 
 
 @app.callback(Output("bat-kpis", "children"), Output("bat-anim", "children"), Output("g-bat-day", "figure"),
@@ -568,7 +572,7 @@ def battery_tab(_, tab="overview", focus="ES", window=365, dur=4, capex=200, rte
     avg = bt.average_day(conv, DATA.profiles, focus, dur)
     b, c = bat.set_index("market"), cur.set_index("market")
     m = MARKETS[focus]
-    plant = 100  # MWp
+    plant = 100
     kp = [
         ("Solar energy at ≤ 0 prices", f"{c.at[focus, 'curtailed_tracker'] * plant:,.0f} MWh",
          f"{c.at[focus, 'share_tracker']:.1%} of a 100 MWp tracker plant's year"),
@@ -607,7 +611,6 @@ def battery_tab(_, tab="overview", focus="ES", window=365, dur=4, capex=200, rte
             gx.fig_curtailment(cur), table)
 
 
-# --------------------------------------------------------------------------- supply chain
 @app.callback(Output("g-landed", "figure"), Output("g-timeline", "figure"), Output("g-diesel", "figure"),
               Output("g-china", "figure"), Output("tariff-table", "children"),
               Input("version", "data"), Input("tabs", "value"), Input("focus", "value"),
@@ -635,8 +638,6 @@ def supply_tab(_, tab="overview", focus="ES", steel=480, freight=100, tariff="to
             gx.fig_china_share(DATA.trade, HS_CODES), table)
 
 
-# Tabs only mount their content when opened, so these callbacks also listen to the tab.
-# Tabs only mount their content when opened, so these callbacks also listen to the tab.
 @app.callback(Output("g-commod", "figure"), Output("g-fx", "figure"), Output("g-peers", "figure"),
               Input("version", "data"), Input("tabs", "value"))
 def drivers_tab(_, tab="overview"):
@@ -669,7 +670,6 @@ for _sid, _fmt in [("bat-capex", "${:d}/kWh"), ("bat-rte", "{:d}%"), ("sc-steel"
         return _f.format(int(v))
 
 
-# --------------------------------------------------------------------------- course models at work
 @app.callback(Output("hl-forecast", "figure"), Output("hl-fc-note", "children"), Output("hl-donut", "figure"),
               Output("hl-km-note", "children"),
               Input("version", "data"), Input("tabs", "value"), Input("focus", "value"), Input("window", "value"))
@@ -697,7 +697,7 @@ def course_highlights(_, tab="overview", focus="ES", window=365):
 register_course_callbacks(app, DATA)
 
 if os.getenv("ENABLE_SCHEDULER", "1") == "1":
-    start_scheduler()  # also trains the models in the background, so they are ready before the first visit
+    start_scheduler()
 
 if __name__ == "__main__":
     app.run(debug=False, host="0.0.0.0", port=int(os.getenv("PORT", 8050)))

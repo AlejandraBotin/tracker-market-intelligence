@@ -19,38 +19,32 @@ DIESEL_FILE = DATA_DIR / "diesel.csv"
 TRADE_FILE = DATA_DIR / "china_trade.csv"
 WEATHER_FILE = DATA_DIR / "weather_daily.csv"
 
-HISTORY_DAYS = 400        # first download: a bit more than one year of hourly prices
-REFRESH_DAYS = 14         # each update re-downloads the last two weeks (revisions) and replaces them
+HISTORY_DAYS = 400
+REFRESH_DAYS = 14
 
-# --------------------------------------------------------------------------- weather
-# Where the weather moves the price, by variable: wind farms (wind at 100 m), solar plants (solar
-# radiation) and demand centres (temperature). Daily averages feed the price forecast (Open-Meteo,
-# no API key). Spain has the most points because its wind fleet is spread over the whole country.
 WEATHER_POINTS: dict[str, dict[str, list[tuple[float, float]]]] = {
-    "ES": {"wind": [(43.37, -8.40), (42.34, -3.70), (41.65, -0.88),     # A Coruña, Burgos, Zaragoza
-                    (38.99, -1.86), (36.01, -5.60), (41.98, -4.53)],    # Albacete, Tarifa, Valladolid
-           "sun": [(37.39, -5.98), (38.88, -6.97), (37.98, -1.13), (39.86, -4.02)],  # Seville, Badajoz, Murcia, Toledo
-           "temp": [(40.42, -3.70), (41.39, 2.17), (39.47, -0.38), (37.39, -5.98)]},  # Madrid, Barcelona, Valencia, Seville
-    "IT": {"wind": [(45.07, 7.69)], "sun": [(45.41, 11.88)], "temp": [(45.46, 9.19)]},         # Turin, Padua, Milan
-    "US": {"wind": [(35.13, -118.45)], "sun": [(33.61, -114.60)], "temp": [(34.05, -118.24)]},  # Tehachapi, Blythe, LA
-    "BR": {"wind": [(-5.79, -35.21)], "sun": [(-9.39, -40.50)], "temp": [(-12.97, -38.50)]},    # Natal, Petrolina, Salvador
-    "MX": {"wind": [(16.43, -95.02)], "sun": [(21.88, -102.29)], "temp": [(25.67, -100.31)]},   # Juchitán, Aguascalientes, Monterrey
+    "ES": {"wind": [(43.37, -8.40), (42.34, -3.70), (41.65, -0.88),
+                    (38.99, -1.86), (36.01, -5.60), (41.98, -4.53)],
+           "sun": [(37.39, -5.98), (38.88, -6.97), (37.98, -1.13), (39.86, -4.02)],
+           "temp": [(40.42, -3.70), (41.39, 2.17), (39.47, -0.38), (37.39, -5.98)]},
+    "IT": {"wind": [(45.07, 7.69)], "sun": [(45.41, 11.88)], "temp": [(45.46, 9.19)]},
+    "US": {"wind": [(35.13, -118.45)], "sun": [(33.61, -114.60)], "temp": [(34.05, -118.24)]},
+    "BR": {"wind": [(-5.79, -35.21)], "sun": [(-9.39, -40.50)], "temp": [(-12.97, -38.50)]},
+    "MX": {"wind": [(16.43, -95.02)], "sun": [(21.88, -102.29)], "temp": [(25.67, -100.31)]},
 }
-WIND_RATED_KMH = 43  # a wind turbine reaches full power at ~12 m/s; below that, power grows with speed³
+WIND_RATED_KMH = 43
 
-# Weather forecast published the day before (Open-Meteo "previous runs", available from 2024): it is
-# what a trader knows when tomorrow's price is set, so validation and test use it instead of the
-# observed weather.
 DAYAHEAD_FILE = DATA_DIR / "weather_dayahead.csv"
 DAYAHEAD_START = "2024-02-01"
 
-# Longer daily history used only to train the price forecast (prices before the 13-month window).
-MODEL_HISTORY_FILE = DATA_DIR / "model_history_daily.csv"
-MODEL_HISTORY_START = {"ES": "2023-01-01", "BR": "2023-01-01", "MX": "2023-01-01"}  # CAISO has no older SP15 data
+PRICE_DRIVERS_FILE = DATA_DIR / "price_drivers.csv"
+PRICE_DRIVERS_START = "2022-11-01"
+GAS_BY_MARKET = {"ES": "TTF=F", "IT": "TTF=F", "US": "NG=F", "MX": "NG=F"}
 
-# --------------------------------------------------------------------------- markets
-# One entry per market. `site` is a representative utility-scale location used for the
-# solar profile (PVGIS); `zone` is the price node / zone actually downloaded.
+MODEL_HISTORY_FILE = DATA_DIR / "model_history_daily.csv"
+MODEL_HISTORY_START = {"ES": "2023-01-01", "IT": "2023-01-01", "US": "2023-12-01", "BR": "2023-01-01",
+                       "MX": "2023-01-01"}
+
 MARKETS: dict[str, dict] = {
     "ES": {
         "name": "Spain",
@@ -105,8 +99,6 @@ MARKETS: dict[str, dict] = {
 }
 MARKET_CODES = list(MARKETS)
 
-# --------------------------------------------------------------------------- drivers
-# Daily market drivers from Yahoo Finance: input costs and listed tracker peers.
 DRIVER_TICKERS = {
     "HRC=F": "US hot-rolled steel (USD/st)",
     "ALI=F": "Aluminium (USD/t)",
@@ -115,7 +107,6 @@ DRIVER_TICKERS = {
     "TAN": "Solar equities ETF (TAN)",
 }
 
-# --------------------------------------------------------------------------- brand
 NAVY = "#0F377D"
 ORANGE = "#FF8200"
 INK = "#1B2433"
@@ -130,22 +121,18 @@ MARKET_COLORS = {
     "BR": "#009E73",
     "MX": "#CC79A7",
 }
-FIXED_COLOR = "#8C96A8"     # fixed-tilt is always the grey "benchmark"
-TRACKER_COLOR = ORANGE      # the tracker is always the brand orange
+FIXED_COLOR = "#8C96A8"
+TRACKER_COLOR = ORANGE
 
-# --------------------------------------------------------------------------- model defaults
 DEFAULTS = {
-    "capex_premium": 0.04,   # USD/Wp extra cost of a single-axis tracker vs fixed-tilt
-    "opex_premium": 1.5,     # kUSD per MWp and year (extra O&M for moving parts)
-    "wacc": 7.0,             # % real, after tax
-    "life": 30,              # years
-    "price_shift": 0,        # % change applied to the LTM price curve (scenario)
-    "gain_realised": 85,     # % of the simulated tracker energy gain achieved in a real plant
+    "capex_premium": 0.04,
+    "opex_premium": 1.5,
+    "wacc": 7.0,
+    "life": 30,
+    "price_shift": 0,
+    "gain_realised": 85,
 }
 
-# --------------------------------------------------------------------------- tracker anatomy
-# Bill of materials of a typical 1-in-portrait single-axis tracker, per MWp (indicative,
-# public industry ranges). `origin` says where it is usually made today.
 COMPONENTS = [
     {"id": "module", "name": "Solar panel", "material": "Glass + aluminium frame", "kind": "aluminium",
      "t_per_mwp": 0.0, "origin": "China / SE Asia",
@@ -179,10 +166,6 @@ COMPONENTS = [
 STEEL_T_PER_MWP = sum(c["t_per_mwp"] for c in COMPONENTS if c["kind"] == "steel")
 ALU_T_PER_MWP = sum(c["t_per_mwp"] for c in COMPONENTS if c["kind"] == "aluminium")
 
-# --------------------------------------------------------------------------- door to door
-# Route from Shanghai to each market and site conditions. Tariffs are indicative rates on
-# Chinese steel structures as of November 2026 (see README for sources) and are editable in
-# the app; ocean freight is an assumption (no free live container index).
 SUPPLY = {
     "ES": {"port": "Valencia", "nm": 8600, "sea_days": 30, "km": 600, "customs_days": 5,
            "tariff": 0, "tariff_note": "EU: fabricated steel structures (HS 7308) 0% MFN; raw steel "
@@ -214,29 +197,24 @@ SUPPLY = {
            "soil": "Volcanic, mixed hardness", "scene": "agave"},
 }
 LOGISTICS = {
-    "china_steel_usd_t": 480,     # Chinese hot-rolled coil export price (assumption, editable)
-    "processing_factor": 2.2,     # coil -> cut, formed, galvanised tracker parts
-    "electronics_usd_mwp": 9000,  # drives, controllers, sensors
-    "t_per_container": 20,        # heavy steel fills a 40ft container by weight
+    "china_steel_usd_t": 480,
+    "processing_factor": 2.2,
+    "electronics_usd_mwp": 9000,
+    "t_per_container": 20,
     "port_usd_container": 450,
-    "litres_per_km": 0.33,        # heavy truck diesel consumption
+    "litres_per_km": 0.33,
     "factory_days": 25, "china_truck_days": 3, "install_days": 45, "commission_days": 15,
 }
 
-# --------------------------------------------------------------------------- batteries
 BATTERY = {
-    "duration": 4,        # hours of storage (MWh per MW)
-    "capex": 200,         # USD per kWh, turnkey
-    "rte": 88,            # round-trip efficiency, %
-    "opex_pct": 2.0,      # % of capex per year
-    "life": 15,           # years
-    "ratio": 0.25,        # MW of battery per MWp of solar for the co-located case
+    "duration": 4,
+    "capex": 200,
+    "rte": 88,
+    "opex_pct": 2.0,
+    "life": 15,
+    "ratio": 0.25,
 }
 
-# --------------------------------------------------------------------------- tracker designs
-# The four ways single-axis trackers are built today. Figures per MWp with ~600 Wp modules;
-# indicative public industry ranges, used to compare designs on the same basis. The baseline
-# (capex premium slider, bill of materials above) is the 1P single-row tracker.
 TRACKER_TYPES = {
     "1P-SR": {
         "name": "1P single-row", "short": "1P single-row", "high": 1, "rows_per_drive": 1,
@@ -276,9 +254,6 @@ TRACKER_TYPES = {
 DESIGN_CODES = list(TRACKER_TYPES)
 BASE_DESIGN = "1P-SR"
 
-# Ground conditions per market that decide which design fits: typical north-south slope (%),
-# how hard the ground is to pile (0.9 = sand, 1.5 = rocky crust needing pre-drilling) and the
-# installed cost of one post (USD, labour + machinery). Indicative.
 SITE = {
     "ES": {"slope": 8, "rock": 1.3, "pile_usd": 55},
     "IT": {"slope": 12, "rock": 1.1, "pile_usd": 70},

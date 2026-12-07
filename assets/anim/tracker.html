@@ -53,15 +53,12 @@
   <g id="stars" opacity="0"></g>
   <g id="sun"><circle r="58" fill="url(#sunG)"/><circle r="22" fill="#FFD35C"/></g>
   <path id="arc" d="" fill="none" stroke="#fff" stroke-dasharray="4 6" stroke-opacity=".6"/>
-  <!-- ground -->
   <rect y="400" width="960" height="160" fill="#C9B48A"/>
   <rect y="400" width="960" height="14" fill="#B49C6E"/>
   <g id="scenery"></g>
-  <!-- rays -->
   <line id="rayF" stroke="#FFD35C" stroke-width="3" stroke-dasharray="2 8"/>
   <line id="rayT" stroke="#FFD35C" stroke-width="3" stroke-dasharray="2 8"/>
 
-  <!-- FIXED TILT -->
   <g transform="translate(250,0)" id="fixedGroup">
     <rect x="-6" y="340" width="12" height="66" fill="#5B6F8F"/>
     <rect x="-80" y="356" width="8" height="50" fill="#5B6F8F"/><rect x="72" y="356" width="8" height="50" fill="#5B6F8F"/>
@@ -71,7 +68,6 @@
     <text x="0" y="456" text-anchor="middle" class="small">always faces south</text>
   </g>
 
-  <!-- TRACKER -->
   <g transform="translate(680,0)" id="tracker">
     <rect class="part" data-part="piles" id="pile" x="-8" y="332" width="16" height="74" fill="#5B6F8F"/>
     <rect x="-8" y="406" width="16" height="40" fill="#5B6F8F" opacity=".35" stroke="#5B6F8F" stroke-dasharray="3 3"/>
@@ -94,10 +90,8 @@
     <text x="0" y="486" text-anchor="middle" class="small">turns east → west with the sun</text>
   </g>
 
-  <!-- x-ray callouts: one column on the left, lines re-anchored to each part every frame -->
   <g id="callouts" class="callout"></g>
 
-  <!-- dashboard -->
   <g transform="translate(24,500)">
     <rect width="912" height="52" rx="10" fill="#fff" stroke="#E6E9EF"/>
     <text x="16" y="21" class="small">100 MWp PLANT · TODAY SO FAR</text>
@@ -115,7 +109,6 @@
       <text x="0" y="42" class="lbl" id="adv" fill="#FF8200">—</text>
     </g>
   </g>
-  <!-- price strip -->
   <g transform="translate(24,16)">
     <rect width="300" height="86" rx="10" fill="#fff" fill-opacity=".92" stroke="#E6E9EF"/>
     <text x="12" y="18" class="small" id="ptitle">POWER PRICE BY HOUR</text>
@@ -135,7 +128,7 @@
 </div>
 <script>
 (function () {
-  // ------------------------------------------------------------------ data from the app
+
   const q = new URLSearchParams(location.search);
   let D = {};
   try { D = JSON.parse(q.get("d") || "{}"); } catch (e) {}
@@ -143,9 +136,9 @@
   const F = D.f || [0,0,0,0,0,0,10,80,250,420,560,640,680,670,620,520,380,220,80,10,0,0,0,0,0];
   const T = D.t || [0,0,0,0,0,0,90,320,470,550,600,630,640,640,630,610,560,470,300,90,0,0,0,0,0];
   const unit = D.unit || "USD/MWh";
-  // Tracker design: 2P carries two panels in portrait, so it is wider and sits higher.
+
   const high = D.high || 1;
-  const AX = high === 2 ? 222 : 272;            // height of the rotation axis (ground at y = 400)
+  const AX = high === 2 ? 222 : 272;
   document.getElementById("pile").setAttribute("y", AX);
   document.getElementById("pile").setAttribute("height", 406 - AX);
   document.getElementById("lift").setAttribute("transform", `translate(0,${AX - 332})`);
@@ -174,8 +167,6 @@
   };
   const COL = { steel: "#5B6F8F", alu: "#A9B4C4", elec: "#FF8200" };
 
-  // X-ray labels, top to bottom in the order the parts appear on the tracker.
-  // [element, anchor point in the element's own coordinates, part name, material, colour]
   const CALLS = [
     ['[data-part="clamps"]', [-64, -24], "Module clamps", "aluminium", "alu"],
     ["#mod1", [-95, -16], "Solar panel", "aluminium frame + glass", "alu"],
@@ -188,7 +179,6 @@
     ["#pile", [-8, 395], "Post (pile), 1.5-3 m deep", "steel", "steel"],
   ];
 
-  // ------------------------------------------------------------------ geometry
   const on = T.map(v => v > 1);
   const rise = Math.max(0, on.indexOf(true) - 0.5);
   const set = Math.min(24, 24 - on.slice().reverse().indexOf(true) + 0.5);
@@ -200,12 +190,10 @@
   let d = ""; for (let i = 0; i <= 40; i++) { const s = sunAt(rise + (set - rise) * i / 40); d += (i ? "L" : "M") + s.x + " " + s.y; }
   document.getElementById("arc").setAttribute("d", d);
 
-  // price sparkline
   const pmin = Math.min(...P, 0), pmax = Math.max(...P, 1);
   const px = h => 12 + h / 23 * 276, py = v => 76 - (v - pmin) / (pmax - pmin) * 48;
   document.getElementById("pline").setAttribute("d", P.map((v, i) => (i ? "L" : "M") + px(i) + " " + py(v)).join(""));
 
-  // scenery: a few bushes / trees according to the market
   const scene = D.scene || "olive";
   const sc = document.getElementById("scenery");
   const ns = "http://www.w3.org/2000/svg";
@@ -223,10 +211,9 @@
     }
   });
 
-  // ------------------------------------------------------------------ x-ray callouts
   const svg = document.getElementById("svg");
   const cg = document.getElementById("callouts");
-  const RIGHT = 455, TOP = 130, STEP = 31;     // label column: right edge, first row, row height
+  const RIGHT = 455, TOP = 130, STEP = 31;
   const calls = CALLS.map(([sel, pt, name, mat, kind], i) => {
     const y = TOP + i * STEP;
     const g = add("g", {}, cg);
@@ -239,14 +226,14 @@
     const m = add("tspan", { class: "mat" }, t); m.textContent = mat;
     return { sel, pt, y, line, dot, box, sw, t };
   });
-  function layoutLabels() {           // size the white boxes once the text has been measured
+  function layoutLabels() {
     calls.forEach(c => {
       const w = c.t.getComputedTextLength();
       c.box.setAttribute("x", RIGHT - w - 30); c.box.setAttribute("width", w + 30);
       c.sw.setAttribute("x", RIGHT - w - 24);
     });
   }
-  function anchor(c) {                 // part's anchor point in the coordinates of the whole drawing
+  function anchor(c) {
     const el = document.querySelector(c.sel);
     let x, y;
     if (c.pt) { [x, y] = c.pt; }
@@ -264,9 +251,8 @@
     });
   }
 
-  // ------------------------------------------------------------------ state
   let h = 6, playing = true, speed = 1, last = null;
-  const plant = 0.1; // 100 MWp: W/kWp * 100,000 kWp = W ... -> MW = W/kWp * 0.1
+  const plant = 0.1;
   function integrate(upTo) {
     let ef = 0, et = 0, rf = 0, rt = 0;
     for (let i = 0; i < 24; i++) {
@@ -283,7 +269,7 @@
     const s = sunAt(h);
     const sun = document.getElementById("sun");
     const day = s ? Math.sin(Math.PI * s.f) : 0;
-    // sky colour: night -> dawn -> day
+
     const lerp = (a, b, t) => Math.round(a + (b - a) * t);
     const top = s ? [lerp(255, 127, Math.min(1, day * 2.5)), lerp(170, 183, Math.min(1, day * 2.5)), lerp(120, 240, Math.min(1, day * 2.5))] : [16, 30, 66];
     const bot = s ? [255, lerp(205, 238, day), lerp(160, 255, day)] : [40, 60, 110];
@@ -292,10 +278,9 @@
     sun.style.display = s ? "" : "none";
     if (s) sun.setAttribute("transform", `translate(${s.x},${s.y})`);
 
-    // tracker follows the sun (±60°), fixed panel stays
     const ang = s ? Math.max(-60, Math.min(60, (s.f - 0.5) * 180)) : 0;
-    document.getElementById("trackerRot").setAttribute("transform", `translate(0,332) rotate(${ang})`);  // inside #lift
-    // damper end follows a point of the rotating rail: rotate (-70,-4) around the tube axis
+    document.getElementById("trackerRot").setAttribute("transform", `translate(0,332) rotate(${ang})`);
+
     const rad = ang * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
     document.getElementById("damper").setAttribute("x2", (-70 * c + 4 * sn).toFixed(1));
     document.getElementById("damper").setAttribute("y2", (332 - 70 * sn - 4 * c).toFixed(1));
@@ -316,7 +301,7 @@
     document.getElementById("eF").textContent = `${fmt(acc.ef)} MWh · $${fmt(acc.rf)}`;
     document.getElementById("eT").textContent = `${fmt(acc.et)} MWh · $${fmt(acc.rt)}`;
     const ge = acc.ef > 0 ? acc.et / acc.ef - 1 : 0, gr = acc.rf > 0 ? acc.rt / acc.rf - 1 : 0;
-    // only compare once the fixed plant has produced a meaningful share of its day
+
     const dayF = F.reduce((a, b) => a + b, 0) * plant;
     document.getElementById("adv").textContent = acc.ef > 0.15 * dayF
       ? `+${(ge * 100).toFixed(0)}% energy · +${(gr * 100).toFixed(0)}% revenue`
@@ -341,7 +326,6 @@
     requestAnimationFrame(tick);
   }
 
-  // ------------------------------------------------------------------ controls
   const playBtn = document.getElementById("play");
   playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? "❚❚ Pause" : "▶ Play"; };
   document.getElementById("scrub").oninput = e => { h = parseFloat(e.target.value); };
@@ -354,7 +338,6 @@
     layoutLabels(); placeCallouts();
   };
 
-  // hover cards for every part
   const tip = document.getElementById("tip");
   document.querySelectorAll(".part").forEach(el => {
     el.addEventListener("mousemove", ev => {

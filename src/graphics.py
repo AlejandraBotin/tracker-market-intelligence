@@ -49,7 +49,6 @@ def empty(msg: str = "No data available") -> go.Figure:
     return fig
 
 
-# =========================================================================== overview
 def fig_uplift(econ: pd.DataFrame) -> go.Figure:
     """Extra revenue of a tracker per MWp and year, split into its two sources, by market."""
     e = econ.sort_values("uplift")
@@ -86,7 +85,6 @@ def fig_spark(values: list[float], color: str) -> go.Figure:
     return fig
 
 
-# =========================================================================== drivers
 def fig_indexed(df: pd.DataFrame, labels: dict[str, str], title: str, colors: dict[str, str]) -> go.Figure:
     """Lines rebased to 100 at the first common date (one axis for different units)."""
     if df.empty:
@@ -108,7 +106,6 @@ def fig_indexed(df: pd.DataFrame, labels: dict[str, str], title: str, colors: di
     return fig
 
 
-# =========================================================================== how it works
 MATERIAL_COLORS = {"steel": "#5B6F8F", "aluminium": "#A9B4C4", "electronics": ORANGE}
 
 
@@ -135,7 +132,6 @@ def fig_materials(components: list[dict]) -> go.Figure:
     return fig
 
 
-# =========================================================================== batteries
 def fig_battery_day(avg: pd.DataFrame, code: str, unit: str) -> go.Figure:
     """Average day: when the battery charges/discharges, and solar output lost to zero prices."""
     if avg.empty:
@@ -203,7 +199,6 @@ def fig_curtailment(curt: pd.DataFrame) -> go.Figure:
     return fig
 
 
-# =========================================================================== supply chain
 COST_GROUPS = {
     "Factory in China": ("Materials (made in China)", NAVY),
     "Truck to Shanghai": ("Transport", "#56B4E9"),
@@ -306,7 +301,6 @@ def fig_china_share(trade: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
     return fig
 
 
-# =========================================================================== tracker designs
 def fig_design_specs(types: dict, selected: str) -> go.Figure:
     """Small multiples: motors, posts, steel and maximum slope for every design."""
     metrics = [("drives", "Motors per MWp"), ("piles", "Posts per MWp"), ("steel", "Steel, t per MWp"),

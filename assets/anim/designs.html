@@ -29,7 +29,6 @@
       <rect width="12" height="12" fill="#244A8A"/><path d="M12 0V12M0 12H12" stroke="#8FB0E0" stroke-width=".6"/></pattern>
   </defs>
   <rect width="960" height="600" fill="#F4F6FA"/>
-  <!-- sun track -->
   <text x="20" y="26" class="t">EAST</text><text x="940" y="26" class="t" text-anchor="end">WEST</text>
   <line x1="60" y1="22" x2="900" y2="22" stroke="#E6E9EF" stroke-width="2"/>
   <circle id="sun" cx="480" cy="22" r="10" fill="#FFC24D" stroke="#FF8200" stroke-width="2"/>
@@ -56,7 +55,7 @@
   const el = (tag, a, p) => { const e = document.createElementNS(ns, tag); for (const k in a) { if (k === "text") e.textContent = a[k]; else e.setAttribute(k, a[k]); } p.appendChild(e); return e; };
   const root = document.getElementById("panels");
   const codes = Object.keys(T);
-  const anim = [];   // things to update every frame
+  const anim = [];
 
   codes.forEach((code, k) => {
     const t = T[code];
@@ -72,29 +71,28 @@
     }
     el("text", { x: 16, y: 44, class: "t", text: `${t.drives} motors / MWp · ${t.piles} posts / MWp · slopes up to ${t.max_slope}%` }, g);
 
-    // top view: rows run north-south (drawn left-right), spaced east-west (top-bottom)
     const nRows = t.high === 2 ? 4 : 6, rowGap = t.high === 2 ? 46 : 31, rowLen = 290, x1 = 20, y1 = 70;
-    const baseW = t.high === 2 ? 26 : 13;  // panel width seen from above when flat
+    const baseW = t.high === 2 ? 26 : 13;
     el("text", { x: x1, y: 252, class: "t", text: "← N        top view        S →" }, g);
     const rows = [];
     for (let r = 0; r < nRows; r++) {
       const cy = y1 + 12 + r * rowGap;
-      el("line", { x1, y1: cy, x2: x1 + rowLen, y2: cy, stroke: "#5B6F8F", "stroke-width": 3 }, g);       // torque tube
+      el("line", { x1, y1: cy, x2: x1 + rowLen, y2: cy, stroke: "#5B6F8F", "stroke-width": 3 }, g);
       const panel = el("rect", { x: x1, y: cy - baseW / 2, width: rowLen, height: baseW, fill: "url(#cells)", stroke: "#A9B4C4" }, g);
-      // posts drawn on top so the difference is visible: 2P needs about half as many per MW
+
       const nPosts = t.high === 2 ? 5 : 9;
       for (let i = 0; i < nPosts; i++) el("circle", { cx: x1 + 6 + i * (rowLen - 12) / (nPosts - 1), cy, r: 3.2,
         fill: "#1B2433", stroke: "#fff", "stroke-width": 1.2 }, g);
       rows.push({ panel, cy });
     }
-    // drives
+
     const mid = x1 + rowLen / 2;
-    if (t.rows_per_drive >= 10) {             // multi-row: one motor and a driveshaft across all rows
+    if (t.rows_per_drive >= 10) {
       const top = y1 + 2, bot = y1 + 22 + (nRows - 1) * rowGap;
       el("line", { x1: mid, y1: top, x2: mid, y2: bot, stroke: "#FF8200", "stroke-width": 3, "stroke-dasharray": "6 4" }, g);
       el("rect", { x: mid - 9, y: bot, width: 18, height: 14, rx: 3, fill: "#FF8200" }, g);
       el("text", { x: mid + 14, y: bot + 11, class: "t", text: "one motor + driveshaft for the whole block" }, g);
-    } else if (t.rows_per_drive === 2) {      // dual-row: one motor between two rows
+    } else if (t.rows_per_drive === 2) {
       for (let r = 0; r < nRows; r += 2) {
         const a = y1 + 12 + r * rowGap, b = a + rowGap;
         el("line", { x1: mid, y1: a, x2: mid, y2: b, stroke: "#FF8200", "stroke-width": 3 }, g);
@@ -104,7 +102,6 @@
       rows.forEach(rw => el("circle", { cx: mid, cy: rw.cy, r: 6, fill: "#FF8200", stroke: "#fff", "stroke-width": 2 }, g));
     }
 
-    // end view (looking along the rows): 1 or 2 modules turning with the sun
     const ev = el("g", { transform: "translate(380,170)" }, g);
     el("rect", { x: -40, y: 52, width: 80, height: 3, fill: "#C9B48A" }, ev);
     el("rect", { x: -3, y: t.high === 2 ? -6 : 8, width: 6, height: t.high === 2 ? 58 : 44, fill: "#5B6F8F" }, ev);

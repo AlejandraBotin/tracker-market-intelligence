@@ -40,14 +40,12 @@
   </defs>
   <rect id="bg" width="960" height="540" fill="url(#sky)"/>
   <g id="stage"></g>
-  <!-- caption -->
   <g transform="translate(24,20)">
     <rect width="560" height="74" rx="12" fill="#fff" fill-opacity=".94" stroke="#E6E9EF"/>
     <text x="16" y="22" class="t" id="kicker">STEP 1 OF 8</text>
     <text x="16" y="46" class="h" id="cap">—</text>
     <text x="16" y="64" class="t" id="sub">—</text>
   </g>
-  <!-- counters -->
   <g transform="translate(600,20)">
     <rect width="336" height="74" rx="12" fill="#0F377D"/>
     <text x="16" y="22" class="t" fill="#C9D5EC" style="fill:#C9D5EC">DAYS SINCE ORDER</text>
@@ -75,7 +73,6 @@
   const steps = D.steps.length ? D.steps : DEF.map(s => ({ step: s[0], cost: s[1], days: s[2], detail: "" }));
   const S = Object.fromEntries(steps.map(s => [s.step, s]));
 
-  // chapters of the "video" (tariff is shown inside the port chapter)
   const CH = [
     { id: "factory", title: "1 · Made in a factory in China", steps: ["Factory in China"],
       sub: () => "Steel coils are cut, rolled into tubes and galvanised. Motors and controllers are assembled." },
@@ -95,12 +92,11 @@
     { id: "commission", title: "8 · Switched on: following the sun", steps: ["Commissioning"],
       sub: () => "Controllers are calibrated and the plant is connected. First kWh!" },
   ];
-  const DUR = 6; // seconds per chapter
+  const DUR = 6;
   const TOTAL = CH.length * DUR;
   const totalDays = steps.reduce((a, s) => a + s.days, 0);
   const totalCost = steps.reduce((a, s) => a + s.cost, 0);
 
-  // ------------------------------------------------------------------ helpers
   const ns = "http://www.w3.org/2000/svg";
   const stage = document.getElementById("stage");
   function el(tag, attrs, parent) {
@@ -133,13 +129,12 @@
       el("ellipse", { cx: x, cy: y - 26 * s, rx: 22 * s, ry: 14 * s, fill: c }, g); }
   }
   const groundY = 430;
-  function land(ground) {  // far hills in the country's colours + a few plants on the horizon
+  function land(ground) {
     el("path", { d: "M0 360 Q160 300 340 345 T700 330 T960 340V540H0Z", fill: VEG.far, opacity: .8 });
     for (let i = 0; i < 6; i++) plant(40 + i * 180, 352 - (i % 2) * 8, .6);
     el("rect", { y: groundY - 40, width: 960, height: 150, fill: ground || VEG.ground });
   }
 
-  // ------------------------------------------------------------------ scenes
   const scenes = {
     factory: { build() {
         el("rect", { y: groundY, width: 960, height: 110, fill: "#B8BEC8" });
@@ -204,7 +199,7 @@
         el("path", { d: "M330 400V150h20v250M120 160h470v14H120z", fill: "#FFB000" });
         this.hook = el("g", {}); this.cable = el("line", { x1: 0, y1: 0, x2: 0, y2: 60, stroke: "#1B2433", "stroke-width": 2 }, this.hook);
         this.box = el("use", { href: "#container", x: -32, y: 60 }, this.hook);
-        // customs booth + stamp
+
         el("rect", { x: 700, y: groundY - 110, width: 140, height: 80, fill: "#fff", stroke: "#8C96A8" });
         el("text", { x: 770, y: groundY - 85, class: "l", "text-anchor": "middle", text: "CUSTOMS" });
         el("rect", { x: 700, y: groundY - 30, width: 6, height: 30, fill: "#8C96A8" });
@@ -216,7 +211,7 @@
         el("text", { x: 0, y: 24, "text-anchor": "middle", class: "n", style: `fill:${bad ? "#C0392B" : "#1E8E5A"};font-size:30px`, text: `${D.tariff}%` }, this.stamp);
       },
       draw(p) {
-        // lift from the ship, swing over the quay, lower onto the ground
+
         const a = clamp(p / .55, 0, 1);
         const up = clamp(a / .25, 0, 1), move = clamp((a - .25) / .45, 0, 1), down = clamp((a - .7) / .3, 0, 1);
         const x = 200 + ease(move) * 340;
@@ -236,7 +231,7 @@
         this.dash = el("g", {}); for (let i = 0; i < 14; i++) el("rect", { x: i * 80, y: groundY + 33, width: 40, height: 4, fill: "#fff" }, this.dash);
         this.trees = el("g", {}); for (let i = 0; i < VEG.density + 4; i++) plant(i * (1100 / (VEG.density + 4)), groundY - 6 - (i % 3) * 8, .9 + (i % 2) * .3, this.trees);
         this.t = el("use", { href: "#truck", transform: `translate(380,${groundY + 26})` });
-        // diesel pump
+
         const g = el("g", { transform: "translate(70,300)" });
         el("rect", { width: 220, height: 92, rx: 12, fill: "#fff", stroke: "#E6E9EF" }, g);
         el("rect", { x: 14, y: 16, width: 34, height: 60, rx: 4, fill: "#FF8200" }, g);
@@ -308,7 +303,7 @@
           el("rect", { x: -3, y: 0, width: 6, height: 34, fill: "#5B6F8F" }, g);
           const rot = el("g", {}, g); el("rect", { x: -70, y: -6, width: 140, height: 10, fill: "url(#cell)", stroke: "#A9B4C4" }, rot);
           this.rows.push(rot); }
-        // grid line
+
         el("path", { d: "M860 470V300l-20 30h40zM840 330h40M845 350h30", stroke: "#33435E", "stroke-width": 4, fill: "none" });
         this.spark = el("path", { d: "M780 440 L860 320", stroke: "#FF8200", "stroke-width": 4, "stroke-dasharray": "6 10" });
         this.banner = el("g", { opacity: 0, transform: "translate(480,200)" });
@@ -327,13 +322,11 @@
       } },
   };
 
-  // ------------------------------------------------------------------ player
   let t = 0, playing = true, speed = 1, last = null, current = -1;
   const chips = document.getElementById("chips");
   CH.forEach((c, i) => { const b = document.createElement("button"); b.className = "chip"; b.textContent = c.title.split(" · ")[1] || c.title;
     b.onclick = () => { t = i * DUR + 0.01; }; chips.appendChild(b); });
 
-  // cumulative day / cost at the end of each chapter
   const chDays = CH.map(c => c.steps.reduce((a, s) => a + (S[s] ? S[s].days : 0), 0));
   const chCost = CH.map(c => c.steps.reduce((a, s) => a + (S[s] ? S[s].cost : 0), 0));
 

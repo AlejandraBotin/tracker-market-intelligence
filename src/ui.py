@@ -7,7 +7,7 @@ from dash import html
 from .config import MARKETS
 from .model import UNITS
 
-APP_TZ = "Europe/Madrid"  # times are shown in Spanish peninsular time (CET in winter, CEST in summer)
+APP_TZ = "Europe/Madrid"
 
 
 def madrid(ts, fmt: str = "%d %b %Y, %H:%M") -> str:

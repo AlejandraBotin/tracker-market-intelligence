@@ -16,7 +16,6 @@ from plotly.subplots import make_subplots
 
 from .config import FIXED_COLOR, INK, MARKET_COLORS, MARKETS, NAVY, ORANGE, TRACKER_COLOR
 
-# ordered types of day: darkest orange = deepest midday dip (sequential, one hue)
 DAY_TYPE_RAMP = ["#6B2D00", "#A34400", "#D45A00", "#FF8200", "#FFA552", "#FFC58F"]
 
 
@@ -35,7 +34,6 @@ def day_type_colors(names: list[str]) -> dict[str, str]:
     return {n: DAY_TYPE_RAMP[i] for n, i in zip(names, idx)}
 
 
-# =========================================================================== power prices
 def daily_lines(daily: pd.DataFrame, markets: list[str], unit: str) -> go.Figure:
     """Line chart: daily average price, one line per market."""
     if daily.empty or not markets:
@@ -145,7 +143,6 @@ def donut_price_bands(conv: pd.DataFrame, code: str, unit: str) -> go.Figure:
     return fig
 
 
-# =========================================================================== tracker value
 def in_market_order(econ: pd.DataFrame) -> pd.DataFrame:
     """Same market order as everywhere else in the app (Spain, Italy, US, Brazil, Mexico)."""
     order = {c: i for i, c in enumerate(MARKETS)}
@@ -204,7 +201,6 @@ def payback_bars(econ: pd.DataFrame) -> go.Figure:
     return fig
 
 
-# =========================================================================== forecast
 def forecast_line(res: dict, unit: str = "USD/MWh", days: int = 60, height: int = 380) -> go.Figure:
     """Last `days` of actual prices and the next 7 days forecast by the model (dashed)."""
     hist = res["history"].tail(days)
@@ -264,7 +260,6 @@ def model_errors(cmp: pd.DataFrame) -> go.Figure:
     return fig
 
 
-# =========================================================================== types of day
 def day_type_profiles(res: dict, unit: str = "USD/MWh") -> go.Figure:
     """One line per cluster centre: the typical 24-hour shape of each type of day."""
     centres = res["centres"]

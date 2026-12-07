@@ -3,10 +3,10 @@ import os
 
 os.environ["ENABLE_SCHEDULER"] = "0"
 
-import pytest  # noqa: E402
+import pytest
 
-import app as dash_app  # noqa: E402
-from src.config import DESIGN_CODES, MARKETS  # noqa: E402
+import app as dash_app
+from src.config import DESIGN_CODES, MARKETS
 
 
 @pytest.fixture(scope="module")

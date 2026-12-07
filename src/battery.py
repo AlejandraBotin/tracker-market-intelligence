@@ -20,7 +20,7 @@ import pandas as pd
 
 from .model import annuity, irr
 
-ZERO = 0.5  # USD/MWh: prices at or below this count as "zero-price" hours
+ZERO = 0.5
 
 
 def daily_arbitrage(conv: pd.DataFrame, duration: int = 4, rte: float = 88.0) -> pd.DataFrame:
@@ -45,7 +45,7 @@ def battery_economics(conv: pd.DataFrame, duration: int = 4, rte: float = 88.0, 
                       opex_pct: float = 2.0, life: int = 15, wacc: float = 7.0) -> pd.DataFrame:
     """Annual revenue, payback, IRR and NPV of a 1 MW battery with `duration` hours."""
     d = daily_arbitrage(conv, duration, rte)
-    capex_mw = capex * 1000 * duration                 # USD per MW
+    capex_mw = capex * 1000 * duration
     rows = []
     for code, g in d.groupby("market"):
         rev = g["profit"].mean() * 365
@@ -67,7 +67,7 @@ def curtailment(conv: pd.DataFrame, profiles: pd.DataFrame, ratio: float = 0.25,
     """
     w = profiles.pivot_table(index=["market", "month", "hour"], columns="kind", values="p").reset_index()
     df = conv.merge(w, on=["market", "month", "hour"], how="left").fillna({"fixed": 0, "tracker": 0})
-    cap_mwh = ratio * duration                          # MWh of storage per MWp
+    cap_mwh = ratio * duration
     rows = []
     for code, g in df.groupby("market"):
         days = g["local_date"].nunique()
@@ -75,11 +75,10 @@ def curtailment(conv: pd.DataFrame, profiles: pd.DataFrame, ratio: float = 0.25,
         zero = g["value"] <= ZERO
         out = {"market": code}
         for kind in ("fixed", "tracker"):
-            gen = g[kind] / 1000                        # MWh per MWp in that hour
+            gen = g[kind] / 1000
             out[f"total_{kind}"] = gen.sum() * scale
             out[f"curtailed_{kind}"] = gen[zero].sum() * scale
             out[f"share_{kind}"] = gen[zero].sum() / gen.sum() if gen.sum() else np.nan
-        # per day: curtailed tracker energy the battery can store, sold at that day's peak hours
         gg = g.assign(cur=np.where(zero, g["tracker"] / 1000, 0.0))
         daily = gg.groupby("local_date").agg(cur=("cur", "sum"),
                                              peak=("value", lambda s: np.sort(s.to_numpy())[-duration:].mean()))

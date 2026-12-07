@@ -41,7 +41,6 @@ def register_api(server, data) -> Api:
     """Attach the REST resources to the Flask `server`; `data` is the app's data cache."""
     api = Api(server)
 
-    # ------------------------------------------------------------------ arguments
     prices_args = reqparse.RequestParser()
     prices_args.add_argument("days", type=int, default=2, location="args")
     prices_args.add_argument("unit", type=str, default="USD", choices=("USD", "EUR", "local"), location="args")
@@ -66,7 +65,6 @@ def register_api(server, data) -> Api:
     bat_args.add_argument("capex", type=float, default=BATTERY["capex"], location="args")
     bat_args.add_argument("rte", type=float, default=BATTERY["rte"], location="args")
 
-    # ------------------------------------------------------------------ resources
     class Index(Resource):
         def get(self):
             return {"name": "Tracker Market Intelligence API",
@@ -103,7 +101,7 @@ def register_api(server, data) -> Api:
             code = _check_market(market)
             a = forecast_args.parse_args()
             res = ml.train_forecast(ml.model_days(data.conv("USD"), data.model_history), code, a["model"],
-                                    data.weather, data.weather_d1)
+                                    data.weather, data.weather_d1, drivers=data.price_drivers)
             fc = res["forecast"].assign(local_date=lambda f: f["local_date"].dt.strftime("%Y-%m-%d")).round(2)
             return {"market": code, "unit": "USD/MWh", "model": res["model_name"],
                     "inputs": res["feature_set"], "features": res["features"],

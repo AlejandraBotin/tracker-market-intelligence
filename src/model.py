@@ -23,7 +23,6 @@ from .config import MARKETS
 UNITS = {"USD": "USD/MWh", "EUR": "EUR/MWh", "local": "local currency/MWh"}
 
 
-# =========================================================================== preparation
 def convert(prices: pd.DataFrame, fx: pd.DataFrame, unit: str = "USD") -> pd.DataFrame:
     """Add `value` (price in the requested unit) plus local date / hour / month columns."""
     df = prices.copy()
@@ -32,7 +31,7 @@ def convert(prices: pd.DataFrame, fx: pd.DataFrame, unit: str = "USD") -> pd.Dat
         rates = fx.set_index("date").sort_index()
         full = pd.date_range(min(rates.index.min(), df["date_utc"].min()),
                              max(rates.index.max(), df["date_utc"].max()), freq="D")
-        rates = rates.reindex(full).ffill().bfill()  # weekends / holidays: last ECB fix
+        rates = rates.reindex(full).ffill().bfill()
         long = (rates.rename_axis("date_utc").reset_index()
                      .melt(id_vars="date_utc", var_name="currency", value_name="per_eur"))
         long["usd_per_eur"] = long["date_utc"].map(rates["USD"])
@@ -67,7 +66,6 @@ def annual_yield(profiles: pd.DataFrame) -> pd.DataFrame:
     return p.groupby(["market", "kind"])["e"].sum().unstack("kind")
 
 
-# =========================================================================== capture prices
 def capture_prices(conv: pd.DataFrame, profiles: pd.DataFrame) -> pd.DataFrame:
     """Baseload and solar capture prices (fixed vs tracker) per market."""
     w = profiles.pivot_table(index=["market", "month", "hour"], columns="kind", values="p").reset_index()
@@ -97,7 +95,6 @@ def capture_prices(conv: pd.DataFrame, profiles: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-# =========================================================================== economics
 def annuity(rate: float, years: int) -> float:
     return years if rate == 0 else (1 - (1 + rate) ** -years) / rate
 
@@ -136,7 +133,7 @@ def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premi
     df["yield_tracker"] = (df["yield_fixed"] + (df["yield_tracker"] - df["yield_fixed"]) * gain_realised / 100) \
         * gain_factor
     df["energy_gain"] = df["yield_tracker"] / df["yield_fixed"] - 1
-    df["rev_fixed"] = df["yield_fixed"] * df["capture_fixed"] * k             # USD / MWp / yr
+    df["rev_fixed"] = df["yield_fixed"] * df["capture_fixed"] * k
     df["rev_tracker"] = df["yield_tracker"] * df["capture_tracker"] * k
     df["volume_effect"] = (df["yield_tracker"] - df["yield_fixed"]) * df["capture_fixed"] * k
     df["shape_effect"] = df["yield_tracker"] * (df["capture_tracker"] - df["capture_fixed"]) * k
@@ -146,16 +143,15 @@ def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premi
     if capex_by_market:
         df["capex"] = df["market"].map(capex_by_market).fillna(capex_premium) * 1e6
     else:
-        df["capex"] = capex_premium * 1e6                                      # USD / MWp
+        df["capex"] = capex_premium * 1e6
     af = annuity(r, life)
     df["npv"] = df["uplift"] * af - df["capex"]
-    df["value_per_wp"] = df["uplift"] * af / 1e6                               # USD/Wp an owner could pay
+    df["value_per_wp"] = df["uplift"] * af / 1e6
     df["payback"] = np.where(df["uplift"] > 0, df["capex"] / df["uplift"], np.nan)
     df["irr"] = [irr(c, u, life) for c, u in zip(df["capex"], df["uplift"])]
     return df
 
 
-# =========================================================================== summaries
 def daily(conv: pd.DataFrame) -> pd.DataFrame:
     """Daily average price per market (local delivery day)."""
     return (conv.groupby(["market", "local_date"], as_index=False)

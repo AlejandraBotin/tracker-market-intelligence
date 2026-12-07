@@ -8,7 +8,6 @@ from tests.test_model import _prices, _profiles
 
 
 def test_arbitrage_profit_matches_hand_calculation():
-    # duck curve: 5 hours at 20, 19 hours at 100 -> buy 4h at 20, sell 4h at 100
     conv = model.convert(_prices(days=10), pd.DataFrame(), "local")
     d = battery.daily_arbitrage(conv, duration=4, rte=90)
     assert d["profit"].iloc[0] == pytest.approx(0.9 * 400 - 80)
@@ -27,8 +26,8 @@ def test_curtailment_counts_only_zero_price_hours():
     p.loc[(local.dt.hour >= 10) & (local.dt.hour <= 14), "price"] = 0.0
     conv = model.convert(p, pd.DataFrame(), "local")
     c = battery.curtailment(conv, _profiles()).iloc[0]
-    assert c["share_fixed"] == pytest.approx(1.0)        # fixed produces only 10-14h
-    assert c["share_tracker"] == pytest.approx(5 / 9)    # tracker produces 8-16h
+    assert c["share_fixed"] == pytest.approx(1.0)
+    assert c["share_tracker"] == pytest.approx(5 / 9)
     assert 0 < c["recovered"] <= c["curtailed_tracker"]
 
 

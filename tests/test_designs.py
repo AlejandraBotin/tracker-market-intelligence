@@ -21,15 +21,14 @@ def test_baseline_design_matches_plain_economics():
 
 
 def test_fewer_posts_cut_installation_where_ground_is_hard():
-    # 2P saves posts; the saving is larger in rocky Brazil than in sandy US
     br = (TRACKER_TYPES["2P"]["piles"] - TRACKER_TYPES["1P-SR"]["piles"]) * SITE["BR"]["pile_usd"] * SITE["BR"]["rock"]
     us = (TRACKER_TYPES["2P"]["piles"] - TRACKER_TYPES["1P-SR"]["piles"]) * SITE["US"]["pile_usd"] * SITE["US"]["rock"]
     assert br < us < 0
 
 
 def test_linked_rows_need_flat_land():
-    assert not designs.feasible("IT", "MR")       # hilly Italy
-    assert designs.feasible("US", "MR")           # flat desert
+    assert not designs.feasible("IT", "MR")
+    assert designs.feasible("US", "MR")
     assert designs.feasible("IT", "1P-SR")
 
 
@@ -44,6 +43,5 @@ def test_compare_flags_one_feasible_best_per_market():
 def test_design_changes_door_to_door_cost():
     a = supply.door_to_door("BR", 1.3, 2800, design="1P-SR")
     b = supply.door_to_door("BR", 1.3, 2800, design="MR")
-    # multi-row has far fewer motors: cheaper electronics in the factory step
     assert b.set_index("step").at["Factory in China", "cost"] != a.set_index("step").at["Factory in China", "cost"]
-    assert b["containers"].iloc[0] > a["containers"].iloc[0]   # more steel (driveline)
+    assert b["containers"].iloc[0] > a["containers"].iloc[0]

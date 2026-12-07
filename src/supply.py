@@ -41,7 +41,7 @@ def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: 
                  tariff_pct: float | None = None, freight_index: float = 100,
                  design: str = BASE_DESIGN) -> pd.DataFrame:
     """Cost (USD/MWp) and duration (days) of every step for one market and tracker design."""
-    from .designs import install_delta  # local import: designs imports model, not supply
+    from .designs import install_delta
 
     s, L, t = SUPPLY[code], LOGISTICS, TRACKER_TYPES[design]
     steel = steel_usd_t if steel_usd_t is not None else L["china_steel_usd_t"]
@@ -49,15 +49,14 @@ def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: 
     steel_t = STEEL_T_PER_MWP * t["steel"] / TRACKER_TYPES[BASE_DESIGN]["steel"]
     tonnes = steel_t + ALU_T_PER_MWP
     containers = tonnes / L["t_per_container"]
-    # motors and controllers scale with the number of drives per MW
     electronics = L["electronics_usd_mwp"] * (0.3 + 0.7 * t["drives"] / TRACKER_TYPES[BASE_DESIGN]["drives"])
 
     material = steel_t * steel * L["processing_factor"] + ALU_T_PER_MWP * alu_usd_t * 1.5 + electronics
     china_truck = containers * 250
     ocean = containers * ocean_rate(s["nm"], freight_index)
     port = containers * L["port_usd_container"]
-    duty = tariff / 100 * (material + china_truck + ocean)          # duty on the CIF value
-    km = s["km"] * 2                                                # trucks come back empty
+    duty = tariff / 100 * (material + china_truck + ocean)
+    km = s["km"] * 2
     fuel = containers * km * L["litres_per_km"] * diesel_usd_l
     truck = fuel + containers * km * s["truck_other_usd_km"]
 

@@ -17,7 +17,7 @@ def test_forecast_split_is_chronological():
     res = ml.train_forecast(_daily(), "ES", "linear")
     t = res["test_frame"]
     assert res["n_test"] == len(t) and res["n_train"] > res["n_test"]
-    assert t["local_date"].min() > _daily()["local_date"].iloc[res["n_train"] + 6]  # after the training days
+    assert t["local_date"].min() > _daily()["local_date"].iloc[res["n_train"] + 6]
     assert len(res["forecast"]) == 7
     assert res["forecast"]["local_date"].min() == _daily()["local_date"].max() + pd.Timedelta(days=1)
     assert set(res["test"]) == {"rmse", "mae", "mape", "r2"}
@@ -50,7 +50,7 @@ def _conv(days=60):
     for d in range(days):
         for h in range(24):
             dip = -80 if (d % 2 == 0 and 10 <= h <= 15) else 0
-            noise = (d * 7 + h * 3) % 5  # small hour-to-hour variation
+            noise = (d * 7 + h * 3) % 5
             rows.append(("ES", pd.Timestamp("2026-03-01") + pd.Timedelta(days=d), h, 100 + dip + noise))
     return pd.DataFrame(rows, columns=["market", "local_date", "hour", "value"])
 
@@ -91,7 +91,7 @@ def test_model_days_adds_only_older_history():
     conv = _hourly_conv()
     old = ml.day_table(conv.assign(local_date=conv["local_date"] - pd.Timedelta(days=5)))
     days = ml.model_days(conv, old)
-    assert days["local_date"].is_unique and len(days) == 15  # 5 older days + 10 live days
+    assert days["local_date"].is_unique and len(days) == 15
     assert days["local_date"].min() == pd.Timestamp("2026-04-26")
 
 
@@ -111,9 +111,40 @@ def test_test_set_uses_the_day_before_forecast():
     d["value"] = d["value"] - 2.0 * wind
     weather = pd.DataFrame({"date": d["local_date"], "market": "ES", "wind": wind, "windcf": (wind / 43).clip(max=1) ** 3,
                             "sun": 150.0, "temp": 15.0})
-    bad = weather.assign(wind=rng.uniform(0, 40, len(d)))      # forecast unrelated to the real wind
+    bad = weather.assign(wind=rng.uniform(0, 40, len(d)))
     bad["windcf"] = (bad["wind"] / 43).clip(upper=1) ** 3
     honest = ml.train_forecast(d, "ES", "linear", weather, bad)
-    cheating = ml.train_forecast(d, "ES", "linear", weather, weather)  # forecast == reality
+    cheating = ml.train_forecast(d, "ES", "linear", weather, weather)
     assert honest["test_weather"] == "forecast published the day before"
     assert honest["test"]["rmse"] > 2 * cheating["test"]["rmse"]
+
+
+def test_holidays_are_flagged():
+    d = pd.Series(pd.to_datetime(["2026-12-25", "2026-12-28", "2026-07-04"]))
+    assert ml.holiday_flags(d, "ES").tolist() == [1, 0, 0]
+    assert ml.holiday_flags(d, "US").tolist() == [1, 0, 1]
+
+
+def test_recent_days_weigh_more():
+    w = ml.recency_weights(361, 180)
+    assert w[-1] == 1 and abs(w[-181] - 0.5) < 1e-9 and abs(w[0] - 0.25) < 1e-9
+    assert ml.recency_weights(10, None) is None
+
+
+def test_drivers_only_use_what_is_known_before_the_day():
+    from src import store
+    raw = pd.DataFrame({"date": pd.to_datetime(["2026-03-02", "2026-03-03", "2026-03-03"]),
+                        "name": ["TTF=F", "TTF=F", "load_fcst"], "value": [30.0, 40.0, 25000.0]})
+    d = store.price_drivers(raw)
+    es = d[d.market == "ES"].set_index("date")["gas"]
+    assert es.loc["2026-03-03"] == 30.0
+    assert es.loc["2026-03-04"] == 40.0
+    us = d[d.market == "US"].set_index("date")["load_fcst"]
+    assert us.loc["2026-03-03"] == 25000.0
+
+
+def test_forecast_with_drivers_and_holidays():
+    d = _daily(300)
+    drivers = pd.DataFrame({"date": d["local_date"], "market": "ES", "gas": 30 + np.arange(len(d)) * 0.01})
+    res = ml.train_forecast(d, "ES", "linear", drivers=drivers)
+    assert len(res["forecast"]) == 7 and "holiday" in res["features"]

@@ -2,8 +2,8 @@ name: Daily data update
 
 on:
   schedule:
-    - cron: "30 13 * * *"   # 13:30 UTC, after the European day-ahead auction results
-  workflow_dispatch: {}      # manual run from the Actions tab
+    - cron: "30 13 * * *"
+  workflow_dispatch: {}
 
 permissions:
   contents: write

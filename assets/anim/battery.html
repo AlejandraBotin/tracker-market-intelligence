@@ -29,10 +29,8 @@
   <rect width="960" height="540" fill="url(#sky)"/>
   <circle id="sun" r="24" fill="#FFD35C"/>
   <rect y="400" width="960" height="140" fill="#CDBB93"/>
-  <!-- solar plant -->
   <g id="plant"></g>
   <text x="170" y="470" text-anchor="middle" class="l">100 MWp SOLAR + TRACKERS</text>
-  <!-- battery -->
   <g transform="translate(430,270)">
     <rect width="120" height="130" rx="10" fill="#fff" stroke="#33435E" stroke-width="3"/>
     <rect x="44" y="-12" width="32" height="14" rx="3" fill="#33435E"/>
@@ -40,22 +38,18 @@
     <text id="soc" x="60" y="72" text-anchor="middle" class="n">0%</text>
   </g>
   <text x="490" y="470" text-anchor="middle" class="l">BATTERY 25 MW × 4 h</text>
-  <!-- city / grid -->
   <g id="city" transform="translate(760,250)"></g>
   <text x="820" y="470" text-anchor="middle" class="l">GRID · HOMES & INDUSTRY</text>
-  <!-- flows -->
   <path id="fSolarGrid" class="flow" d="M250 300 C 450 180, 600 180, 760 300" stroke="#FFB000"/>
   <path id="fSolarBat" class="flow" d="M260 340 C 330 330, 380 330, 430 330" stroke="#1E9E6A"/>
   <path id="fBatGrid" class="flow" d="M550 330 C 620 330, 680 330, 760 330" stroke="#FF8200"/>
   <g id="waste" opacity="0"><text x="170" y="230" text-anchor="middle" class="l" style="fill:#C0392B">⚠ PRICE ≤ 0 · ENERGY WASTED</text></g>
-  <!-- price box -->
   <g transform="translate(24,16)">
     <rect width="330" height="96" rx="10" fill="#fff" fill-opacity=".94" stroke="#E6E9EF"/>
     <text x="12" y="20" class="t" id="ptitle">POWER PRICE</text>
     <g id="pbars"></g>
     <text x="318" y="20" text-anchor="end" class="l" id="pnow">—</text>
   </g>
-  <!-- status -->
   <g transform="translate(374,16)">
     <rect width="562" height="96" rx="10" fill="#0F377D"/>
     <text x="16" y="24" class="t" style="fill:#C9D5EC">WHAT THE BATTERY IS DOING</text>
@@ -86,26 +80,25 @@
 
   const ns = "http://www.w3.org/2000/svg";
   const el = (tag, a, p) => { const e = document.createElementNS(ns, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
-  // plant rows
+
   const plantG = document.getElementById("plant"); const rows = [];
   for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) {
     const g = el("g", { transform: `translate(${90 + i * 80},${330 + r * 26})` }, plantG);
     el("rect", { x: -2, y: 0, width: 4, height: 30, fill: "#5B6F8F" }, g);
     const rot = el("g", {}, g); el("rect", { x: -32, y: -4, width: 64, height: 8, fill: "url(#cell)", stroke: "#A9B4C4" }, rot); rows.push(rot);
   }
-  // city
+
   const city = document.getElementById("city"); const wins = [];
   [[0, 80, 40], [46, 120, 36], [88, 60, 44], [136, 100, 34]].forEach(([x, h, w]) => {
     el("rect", { x, y: 150 - h, width: w, height: h, fill: "#33435E" }, city);
     for (let yy = 150 - h + 8; yy < 140; yy += 16) for (let xx = x + 6; xx < x + w - 8; xx += 12) wins.push(el("rect", { x: xx, y: yy, width: 6, height: 8, fill: "#FFD35C" }, city));
   });
-  // price bars
+
   const pb = document.getElementById("pbars");
   const pmax = Math.max(...P.map(Math.abs), 1);
   const bars = P.map((v, i) => el("rect", { x: 12 + i * 13, y: 86 - Math.max(v, 0) / pmax * 56, width: 10, height: Math.max(2, Math.abs(v) / pmax * 56),
     fill: A[i] === "charge" ? "#1E9E6A" : A[i] === "discharge" ? "#FF8200" : "#C9D5EC", rx: 2 }, pb));
 
-  // simulate the day hour by hour (state of charge, cash, curtailed energy saved)
   const sim = []; let soc = 0, cash = 0, saved = 0;
   const nCh = A.filter(a => a === "charge").length || 4, nDis = A.filter(a => a === "discharge").length || 4;
   for (let i = 0; i < 24; i++) {
@@ -122,7 +115,7 @@
     const i = Math.min(23, Math.floor(h)), f = h - i;
     const a = sim[i], b = sim[i + 1];
     const soc = a.soc + (b.soc - a.soc) * f, cash = a.cash + (b.cash - a.cash) * f, saved = a.saved + (b.saved - a.saved) * f;
-    // sky + sun from the solar profile
+
     const gen = T[i] / 650;
     const on = T.map(v => v > 1), rise = on.indexOf(true) - .5, set = 24 - on.slice().reverse().indexOf(true) + .5;
     const sf = (h - rise) / (set - rise);
@@ -136,11 +129,10 @@
     rows.forEach(r => r.setAttribute("transform", `rotate(${ang})`));
     wins.forEach((w, k) => w.setAttribute("opacity", day > .3 ? .15 : (k % 3 ? 1 : .5)));
 
-    // battery fill
     const lvl = soc / MWH;
     document.getElementById("fill").setAttribute("y", 120 - lvl * 110); document.getElementById("fill").setAttribute("height", lvl * 110);
     document.getElementById("soc").textContent = Math.round(lvl * 100) + "%";
-    // flows
+
     const act = A[i], curt = Z[i] > .3 && gen > .05;
     const show = (id, v) => { const e = document.getElementById(id); e.style.opacity = v ? 1 : .08; e.setAttribute("stroke-dashoffset", -h * 400); };
     show("fSolarGrid", gen > .05 && !curt); show("fSolarBat", act === "charge"); show("fBatGrid", act === "discharge");

@@ -26,4 +26,4 @@ if __name__ == "__main__":
     log = update_all(full=args.full, markets=args.markets, with_profiles=args.profiles)
     failed = [e["source"] for e in log if e["status"] != "ok"]
     print(f"Done. {len(log) - len(failed)} sources ok, {len(failed)} failed {failed or ''}")
-    sys.exit(1 if len(failed) == len(log) else 0)  # only fail the job if *everything* failed
+    sys.exit(1 if len(failed) == len(log) else 0)
