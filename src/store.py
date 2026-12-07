@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from . import etl
-from .config import (DAYAHEAD_FILE, DAYAHEAD_START, GAS_BY_MARKET, PRICE_DRIVERS_FILE, PRICE_DRIVERS_START, DIESEL_FILE, DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES,
+from .config import (MODELS_FILE, DAYAHEAD_FILE, DAYAHEAD_START, GAS_BY_MARKET, PRICE_DRIVERS_FILE, PRICE_DRIVERS_START, DIESEL_FILE, DRIVERS_FILE, FX_FILE, HISTORY_DAYS, LOG_FILE, MARKET_CODES,
                      MODEL_HISTORY_FILE, MODEL_HISTORY_START, PRICES_FILE, PROFILES_FILE, REFRESH_DAYS,
                      TRADE_FILE, WEATHER_FILE)
 
@@ -122,6 +122,26 @@ def save_price_drivers(raw: pd.DataFrame) -> None:
     out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
     out["value"] = out["value"].astype(float).round(4)
     out.to_csv(PRICE_DRIVERS_FILE, index=False)
+
+
+def load_models() -> dict:
+    """Forecasts and clusters trained ahead of time (by the daily update), or {} if there are none."""
+    import pickle
+
+    if not MODELS_FILE.exists():
+        return {}
+    try:
+        with open(MODELS_FILE, "rb") as f:
+            return pickle.load(f)
+    except Exception:
+        return {}
+
+
+def save_models(models: dict) -> None:
+    import pickle
+
+    with open(MODELS_FILE, "wb") as f:
+        pickle.dump(models, f, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def load_model_history() -> pd.DataFrame:

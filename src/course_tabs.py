@@ -181,44 +181,67 @@ tab_data = html.Div([
 
 
 _cache: dict = {}
+WINDOWS = (30, 90, 365)
+K_VALUES = (2, 3, 4, 5, 6)
 
 
-def cached(key, fn):
-    """Keep the last results of the slower models (clustering, forecasts) until the data changes."""
-    if key not in _cache:
+def cached(data, key, fn):
+    """Results trained ahead of time by the daily update; otherwise train now and keep the result
+    until the data changes."""
+    ready = getattr(data, "models", None) or {}
+    if key in ready:
+        return ready[key]
+    versioned = (data.version, *key)
+    if versioned not in _cache:
         if len(_cache) > 64:
             _cache.clear()
-        _cache[key] = fn()
-    return _cache[key]
+        _cache[versioned] = fn()
+    return _cache[versioned]
 
 
 def forecast_for(data, market: str, key: str = "linear") -> dict:
-    return cached(("fc", data.version, market, key),
+    return cached(data, ("fc", market, key),
                   lambda: ml.train_forecast(ml.model_days(data.conv("USD"), data.model_history), market, key,
                                             data.weather, data.weather_d1, drivers=data.price_drivers))
 
 
 def models_for(data, market: str):
-    return cached(("cmp", data.version, market),
+    return cached(data, ("cmp", market),
                   lambda: ml.compare_models(ml.model_days(data.conv("USD"), data.model_history), market,
                                             data.weather, data.weather_d1, drivers=data.price_drivers))
 
 
 def clusters_for(data, window: int, k: int) -> dict:
-    return cached(("km", data.version, window, k),
-                  lambda: ml.cluster_days(model.last_days(data.conv("USD"), window), k))
+    return cached(data, ("km", window, k), lambda: ml.cluster_days(model.last_days(data.conv("USD"), window), k))
 
 
 def elbow_for(data, window: int):
     def run():
         X = ml.day_profiles(model.last_days(data.conv("USD"), window)).to_numpy()
         return ml.elbow(X), ml.silhouettes(X)
-    return cached(("elbow", data.version, window), run)
+    return cached(data, ("elbow", window), run)
+
+
+def precompute_all(data) -> dict:
+    """Every forecast, model comparison and clustering the app can show, trained in one go so the
+    deployed server only has to read them."""
+    out = {}
+    for code in MARKET_CODES:
+        for key in ml.MODELS:
+            out[("fc", code, key)] = forecast_for(data, code, key)
+        out[("cmp", code)] = models_for(data, code)
+    for window in WINDOWS:
+        out[("elbow", window)] = elbow_for(data, window)
+        for k in K_VALUES:
+            out[("km", window, k)] = clusters_for(data, window, k)
+    return out
 
 
 def warm_up(data) -> None:
-    """Train the forecasts and the clustering for every market in the background (at start-up and
-    after each data update), so the tabs open instantly even on a small server."""
+    """Train the forecasts and the clustering in the background when no trained results were
+    shipped with the data, so the tabs open instantly."""
+    if getattr(data, "models", None):
+        return
     for code in MARKET_CODES:
         try:
             forecast_for(data, code, "linear")

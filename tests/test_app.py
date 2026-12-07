@@ -51,3 +51,11 @@ def test_each_tab_shows_only_its_selectors():
     assert show("overview") == (None, None, None, None, None)
     assert show("forecast")[:4] == ({"display": "none"},) * 3 + (None,)
     assert show("data")[4] == {"display": "none"}
+
+
+def test_trained_results_are_read_from_the_file():
+    from src.course_tabs import forecast_for
+    if not dash_app.DATA.models:
+        return
+    key = ("fc", "ES", "linear")
+    assert forecast_for(dash_app.DATA, "ES", "linear") is dash_app.DATA.models[key]

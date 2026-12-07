@@ -53,6 +53,7 @@ class Cache:
         self.model_history = store.load_model_history()
         self.weather_d1 = store.load_dayahead()
         self.price_drivers = store.price_drivers()
+        self.models = store.load_models()
         self.log = store.load_log()
         self._conv = {}
         self.version += 1

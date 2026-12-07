@@ -38,6 +38,7 @@ DAYAHEAD_FILE = DATA_DIR / "weather_dayahead.csv"
 DAYAHEAD_START = "2024-02-01"
 
 PRICE_DRIVERS_FILE = DATA_DIR / "price_drivers.csv"
+MODELS_FILE = DATA_DIR / "models.pkl"
 PRICE_DRIVERS_START = "2022-11-01"
 GAS_BY_MARKET = {"ES": "TTF=F", "IT": "TTF=F", "US": "NG=F", "MX": "NG=F"}
 

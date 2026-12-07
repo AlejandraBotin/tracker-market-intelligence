@@ -100,8 +100,8 @@ def register_api(server, data) -> Api:
         def get(self, market):
             code = _check_market(market)
             a = forecast_args.parse_args()
-            res = ml.train_forecast(ml.model_days(data.conv("USD"), data.model_history), code, a["model"],
-                                    data.weather, data.weather_d1, drivers=data.price_drivers)
+            from .course_tabs import forecast_for
+            res = forecast_for(data, code, a["model"])
             fc = res["forecast"].assign(local_date=lambda f: f["local_date"].dt.strftime("%Y-%m-%d")).round(2)
             return {"market": code, "unit": "USD/MWh", "model": res["model_name"],
                     "inputs": res["feature_set"], "features": res["features"],
