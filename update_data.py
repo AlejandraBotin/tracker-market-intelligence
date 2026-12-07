@@ -1,10 +1,10 @@
 """Daily data update (run by GitHub Actions, cron, or by hand).
 
-    python update_data.py            # incremental: last 14 days of every source
-    python update_data.py --full     # first run: ~13 months of history
-    python update_data.py --profiles # also re-download the PVGIS solar profiles
-    python update_data.py --model-history   # one-off: older daily prices to train the forecast
-    python update_data.py --models-only     # only retrain the forecasts and clusters
+    python update_data.py
+    python update_data.py --full
+    python update_data.py --profiles
+    python update_data.py --model-history
+    python update_data.py --models-only
 
 The forecasts and clusters are trained at the end and saved in data/models.pkl, so the deployed
 app does not have to train them.

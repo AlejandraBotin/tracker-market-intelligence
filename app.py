@@ -328,8 +328,6 @@ tab_showcase = html.Div([
                "the methods taught in the course: pandas, Plotly, Dash callbacks, scikit-learn, "
                "Flask-RESTful and Render. Some of their results are reused above, in 'Course models at work', "
                "to show that they are useful in a real business case."),
-        html.P([html.B("AI disclaimer. "), "AI tools were used to implement the course requirements in an "
-                "application that has been presented to a client."], className="ai-note"),
     ], className="tab-footer"),
 ])
 

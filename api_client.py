@@ -1,7 +1,7 @@
 """Example client for the REST API (like the course's test.py).
 
-    python api_client.py                                   # local app on port 8050
-    python api_client.py https://<your-app>.onrender.com   # deployed app
+    python api_client.py
+    python api_client.py https://<your-app>.onrender.com
 """
 import sys
 

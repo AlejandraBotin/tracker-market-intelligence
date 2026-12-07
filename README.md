@@ -72,4 +72,4 @@ python app.py
 
 ---
 
-⚠️ Academic project with public data, not investment advice. AI tools were used to help implement it.
+⚠️ Academic project with public data, not investment advice.

@@ -227,8 +227,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px 32px 40px; }
   border-left: 6px solid var(--navy); font-size: 13px; line-height: 1.55; color: var(--ink); }
 .tab-footer h3 { margin: 0 0 8px; color: var(--navy); font-size: 15px; }
 .tab-footer p { margin: 0 0 8px; }
-.tab-footer .ai-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #D5DCEA; color: var(--muted); }
-.tab-footer .ai-note b { color: var(--ink); }
 
 .tab.course { font-weight: 500 !important; }
 .btn-primary { background: var(--orange); color: white; border: none; border-radius: 8px; padding: 9px 20px;
