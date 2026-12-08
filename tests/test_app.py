@@ -57,3 +57,14 @@ def test_trained_results_are_read_from_the_file():
         return
     key = ("fc", "ES", "linear")
     assert forecast_for(dash_app.DATA, "ES", "linear") is dash_app.DATA.models[key]
+
+
+def test_failed_source_keeps_last_data():
+    import pandas as pd
+    from src import store
+    rows = []
+    record = lambda *a: rows.append(a)
+    store._keep_last(record, "weather_ES", pd.Series(pd.to_datetime(["2026-01-01", "2026-01-05"])), RuntimeError("HTTP 429"))
+    store._keep_last(record, "weather_IT", pd.Series([], dtype="datetime64[ns]"), RuntimeError("HTTP 429"))
+    assert rows[0][1] == "stale" and "05 Jan 2026" in rows[0][3]
+    assert rows[1][1] == "error"

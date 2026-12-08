@@ -51,6 +51,15 @@ def load_trade() -> pd.DataFrame:
     return pd.read_csv(TRADE_FILE, dtype={"hs": str})
 
 
+def _keep_last(record, source: str, dates: pd.Series, exc: Exception) -> None:
+    if dates.empty:
+        record(source, "error", 0, exc)
+        return
+    days = pd.to_datetime(dates)
+    last_day = min(days.max(), pd.Timestamp.now().normalize())
+    record(source, "stale", 0, f"Source busy this time; using the data saved up to {last_day:%d %b %Y}")
+
+
 def load_weather() -> pd.DataFrame:
     if not WEATHER_FILE.exists():
         return pd.DataFrame(columns=["date", "market", "wind", "windcf", "sun", "temp", "kind"])
@@ -256,7 +265,7 @@ def update_all(full: bool = False, markets: list[str] | None = None,
                 weather = _upsert(weather, new, ["market", "date"])
                 record(f"weather_{code}", "ok", len(new))
             except Exception as exc:
-                record(f"weather_{code}", "error", 0, exc)
+                _keep_last(record, f"weather_{code}", weather.loc[weather["market"] == code, "date"], exc)
         save_weather(weather)
 
         d1 = load_dayahead()
@@ -269,7 +278,7 @@ def update_all(full: bool = False, markets: list[str] | None = None,
                 d1 = _upsert(d1, new, ["market", "date"])
                 record(f"weather_d1_{code}", "ok", len(new))
             except Exception as exc:
-                record(f"weather_d1_{code}", "error", 0, exc)
+                _keep_last(record, f"weather_d1_{code}", d1.loc[d1["market"] == code, "date"], exc)
         save_dayahead(d1)
 
         pdr = load_price_drivers_raw()
@@ -300,13 +309,7 @@ def update_all(full: bool = False, markets: list[str] | None = None,
                 diesel = _upsert(diesel, new, ["market", "date"])
                 record(f"diesel_{code}", "ok", len(new))
             except Exception as exc:
-                have = diesel[diesel["market"] == code]
-                if have.empty:
-                    record(f"diesel_{code}", "error", 0, exc)
-                else:
-                    last_day = pd.to_datetime(have["date"]).max()
-                    record(f"diesel_{code}", "stale", 0,
-                           f"Source not reachable this time; using the last price, from {last_day:%d %b %Y}")
+                _keep_last(record, f"diesel_{code}", diesel.loc[diesel["market"] == code, "date"], exc)
         diesel.to_csv(DIESEL_FILE, index=False)
 
         if with_profiles or full or not TRADE_FILE.exists():
