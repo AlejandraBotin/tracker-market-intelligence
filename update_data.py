@@ -1,14 +1,3 @@
-"""Daily data update (run by GitHub Actions, cron, or by hand).
-
-    python update_data.py
-    python update_data.py --full
-    python update_data.py --profiles
-    python update_data.py --model-history
-    python update_data.py --models-only
-
-The forecasts and clusters are trained at the end and saved in data/models.pkl, so the deployed
-app does not have to train them.
-"""
 import argparse
 import os
 import sys
@@ -16,7 +5,7 @@ import sys
 from src.store import build_model_history, update_all
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument("--full", action="store_true", help="download the full history")
     parser.add_argument("--profiles", action="store_true", help="refresh PVGIS solar profiles")
     parser.add_argument("--markets", nargs="*", help="only these market codes, e.g. ES US")

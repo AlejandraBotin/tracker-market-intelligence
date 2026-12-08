@@ -1,12 +1,3 @@
-"""Charts for the course tabs, built only with the Plotly tools seen in class.
-
-Course reference: 2_app_visualizaciones/1_Visualizaciones_interactivas.ipynb
-    go.Figure + add_trace + update_layout, go.Scatter (lines / markers), go.Bar (grouped,
-    stacked, horizontal), go.Histogram (overlaid, opacity), go.Box (boxmean), go.Pie (donut),
-    go.Heatmap and make_subplots.
-
-Colours: each market keeps its own colour, fixed-tilt is grey and the tracker orange.
-"""
 from __future__ import annotations
 
 import numpy as np
@@ -35,7 +26,6 @@ def day_type_colors(names: list[str]) -> dict[str, str]:
 
 
 def daily_lines(daily: pd.DataFrame, markets: list[str], unit: str) -> go.Figure:
-    """Line chart: daily average price, one line per market."""
     if daily.empty or not markets:
         return empty("Select at least one market and press 'Show'")
     fig = go.Figure()
@@ -50,7 +40,6 @@ def daily_lines(daily: pd.DataFrame, markets: list[str], unit: str) -> go.Figure
 
 
 def box_by_market(conv: pd.DataFrame, unit: str) -> go.Figure:
-    """Box plot: distribution of hourly prices in every market (mean shown as a dashed line)."""
     fig = go.Figure()
     for code in MARKETS:
         g = conv[conv["market"] == code]["value"]
@@ -64,7 +53,6 @@ def box_by_market(conv: pd.DataFrame, unit: str) -> go.Figure:
 
 
 def hist_midday_evening(conv: pd.DataFrame, code: str, unit: str) -> go.Figure:
-    """Two overlaid histograms: prices at midday (when fixed-tilt produces) vs early evening."""
     g = conv[conv["market"] == code]
     if g.empty:
         return empty()
@@ -81,7 +69,6 @@ def hist_midday_evening(conv: pd.DataFrame, code: str, unit: str) -> go.Figure:
 
 
 def hourly_profile(shape: pd.DataFrame, code: str, unit: str) -> go.Figure:
-    """make_subplots: average price by hour (top) and solar output by hour (bottom)."""
     if shape.empty:
         return empty()
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.12,
@@ -100,7 +87,6 @@ def hourly_profile(shape: pd.DataFrame, code: str, unit: str) -> go.Figure:
 
 
 def heatmap_month_hour(conv: pd.DataFrame, code: str, unit: str) -> go.Figure:
-    """Heatmap from a pivot_table: average price by month (columns) and hour (rows)."""
     g = conv[conv["market"] == code]
     if g.empty:
         return empty()
@@ -130,7 +116,6 @@ BAND_COLORS = ["#C0392B", FIXED_COLOR, "#7C9BCB", NAVY]
 
 
 def donut_price_bands(conv: pd.DataFrame, code: str, unit: str) -> go.Figure:
-    """Donut (go.Pie with a hole): share of solar hours (9-17h) in each price band."""
     g = conv[(conv["market"] == code) & (conv["hour"] >= 9) & (conv["hour"] <= 17)]
     if g.empty:
         return empty()
@@ -144,13 +129,11 @@ def donut_price_bands(conv: pd.DataFrame, code: str, unit: str) -> go.Figure:
 
 
 def in_market_order(econ: pd.DataFrame) -> pd.DataFrame:
-    """Same market order as everywhere else in the app (Spain, Italy, US, Brazil, Mexico)."""
     order = {c: i for i, c in enumerate(MARKETS)}
     return econ.assign(order=econ["market"].map(order)).sort_values("order")
 
 
 def capture_bars(econ: pd.DataFrame) -> go.Figure:
-    """Grouped bars: average price of all hours vs what fixed-tilt and tracker plants capture."""
     econ = in_market_order(econ)
     names = [_name(c) for c in econ["market"]]
     fig = go.Figure()
@@ -163,7 +146,6 @@ def capture_bars(econ: pd.DataFrame) -> go.Figure:
 
 
 def uplift_stacked(econ: pd.DataFrame) -> go.Figure:
-    """Stacked bars: where the tracker's extra revenue comes from (kUSD per MWp and year)."""
     econ = in_market_order(econ)
     names = [_name(c) for c in econ["market"]]
     fig = go.Figure()
@@ -180,7 +162,6 @@ def uplift_stacked(econ: pd.DataFrame) -> go.Figure:
 
 
 def npv_bars(econ: pd.DataFrame) -> go.Figure:
-    """Bars coloured by sign: net present value of choosing a tracker, per MWp."""
     e = econ.sort_values("npv", ascending=False)
     fig = go.Figure(go.Bar(x=[_name(c) for c in e["market"]], y=e["npv"] / 1000,
                            marker_color=["#1E8E5A" if v > 0 else "#C0392B" for v in e["npv"]],
@@ -191,7 +172,6 @@ def npv_bars(econ: pd.DataFrame) -> go.Figure:
 
 
 def payback_bars(econ: pd.DataFrame) -> go.Figure:
-    """Horizontal bars (orientation='h'), sorted: years to pay back the tracker's extra cost."""
     e = econ.dropna(subset=["payback"]).sort_values("payback", ascending=False)
     fig = go.Figure(go.Bar(y=[_name(c) for c in e["market"]], x=e["payback"], orientation="h",
                            marker_color=[MARKET_COLORS[c] for c in e["market"]],
@@ -202,7 +182,6 @@ def payback_bars(econ: pd.DataFrame) -> go.Figure:
 
 
 def forecast_line(res: dict, unit: str = "USD/MWh", days: int = 60, height: int = 380) -> go.Figure:
-    """Last `days` of actual prices and the next 7 days forecast by the model (dashed)."""
     hist = res["history"].tail(days)
     fc = res["forecast"]
     code = res["market"]
@@ -219,7 +198,6 @@ def forecast_line(res: dict, unit: str = "USD/MWh", days: int = 60, height: int 
 
 
 def test_period(res: dict, unit: str = "USD/MWh") -> go.Figure:
-    """Test set: actual vs model vs naive benchmark, day by day."""
     t = res["test_frame"]
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=t["local_date"], y=t["actual"], mode="lines", name="Actual",
@@ -234,7 +212,6 @@ def test_period(res: dict, unit: str = "USD/MWh") -> go.Figure:
 
 
 def predicted_vs_actual(res: dict, unit: str = "USD/MWh") -> go.Figure:
-    """Scatter of predicted vs actual on the test set; points on the diagonal are perfect."""
     t = res["test_frame"]
     lo, hi = float(min(t["actual"].min(), t["model"].min())), float(max(t["actual"].max(), t["model"].max()))
     fig = go.Figure()
@@ -249,7 +226,6 @@ def predicted_vs_actual(res: dict, unit: str = "USD/MWh") -> go.Figure:
 
 
 def model_errors(cmp: pd.DataFrame) -> go.Figure:
-    """Grouped bars: RMSE on train vs test for each model. Train much better than test = overfitting."""
     fig = go.Figure()
     for split, color in [("train", "#9DB0CF"), ("test", NAVY)]:
         d = cmp[cmp["set"] == split]
@@ -261,7 +237,6 @@ def model_errors(cmp: pd.DataFrame) -> go.Figure:
 
 
 def day_type_profiles(res: dict, unit: str = "USD/MWh") -> go.Figure:
-    """One line per cluster centre: the typical 24-hour shape of each type of day."""
     centres = res["centres"]
     colors = day_type_colors(list(centres.index))
     fig = go.Figure()
@@ -276,7 +251,6 @@ def day_type_profiles(res: dict, unit: str = "USD/MWh") -> go.Figure:
 
 
 def day_type_share(res: dict) -> go.Figure:
-    """Stacked bars in %: how often each market has each type of day (course 'en relativo' chart)."""
     share = res["share"]
     names = list(res["centres"].index)
     colors = day_type_colors(names)
@@ -292,7 +266,6 @@ def day_type_share(res: dict) -> go.Figure:
 
 
 def day_type_donut(res: dict, code: str, height: int = 380) -> go.Figure:
-    """Donut for one market: share of each type of day."""
     share = res["share"]
     d = share[share["market"] == code]
     names = list(res["centres"].index)
@@ -305,7 +278,6 @@ def day_type_donut(res: dict, code: str, height: int = 380) -> go.Figure:
 
 
 def elbow_chart(el: pd.DataFrame, k: int) -> go.Figure:
-    """Elbow method: inertia for each k (course notebook, section 6.3)."""
     fig = go.Figure(go.Scatter(x=el["k"], y=el["inertia"], mode="lines+markers",
                                line={"color": NAVY, "width": 2}, marker={"size": 9}))
     sel = el[el["k"] == k]
@@ -317,7 +289,6 @@ def elbow_chart(el: pd.DataFrame, k: int) -> go.Figure:
 
 
 def silhouette_chart(sil: pd.DataFrame, k: int) -> go.Figure:
-    """Silhouette score for each k (higher = better separated groups)."""
     fig = go.Figure(go.Bar(x=sil["k"], y=sil["silhouette"],
                            marker_color=[ORANGE if v == k else "#9DB0CF" for v in sil["k"]],
                            text=[f"{v:.2f}" for v in sil["silhouette"]], textposition="outside"))

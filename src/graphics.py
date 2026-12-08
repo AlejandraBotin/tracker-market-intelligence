@@ -1,9 +1,3 @@
-"""Plotly figures. One function per chart, all sharing the same brand template.
-
-Rules followed everywhere: colour follows the market (never its rank), fixed-tilt is
-always grey and the tracker always orange, one y-axis per chart, thin marks and a
-recessive grid.
-"""
 from __future__ import annotations
 
 import pandas as pd
@@ -50,7 +44,6 @@ def empty(msg: str = "No data available") -> go.Figure:
 
 
 def fig_uplift(econ: pd.DataFrame) -> go.Figure:
-    """Extra revenue of a tracker per MWp and year, split into its two sources, by market."""
     e = econ.sort_values("uplift")
     names = [_name(c) for c in e["market"]]
     k = 1000
@@ -86,7 +79,6 @@ def fig_spark(values: list[float], color: str) -> go.Figure:
 
 
 def fig_indexed(df: pd.DataFrame, labels: dict[str, str], title: str, colors: dict[str, str]) -> go.Figure:
-    """Lines rebased to 100 at the first common date (one axis for different units)."""
     if df.empty:
         return empty("Source temporarily unavailable")
     wide = df.pivot_table(index="date", columns="ticker", values="value").sort_index().ffill().dropna()
@@ -110,7 +102,6 @@ MATERIAL_COLORS = {"steel": "#5B6F8F", "aluminium": "#A9B4C4", "electronics": OR
 
 
 def fig_materials(components: list[dict]) -> go.Figure:
-    """Tonnes per MWp of every tracker component, coloured by material."""
     comp = [c for c in components if c["t_per_mwp"] > 0]
     comp = sorted(comp, key=lambda c: c["t_per_mwp"])
     fig = go.Figure()
@@ -133,7 +124,6 @@ def fig_materials(components: list[dict]) -> go.Figure:
 
 
 def fig_battery_day(avg: pd.DataFrame, code: str, unit: str) -> go.Figure:
-    """Average day: when the battery charges/discharges, and solar output lost to zero prices."""
     if avg.empty:
         return empty()
     colors = {"charge": NAVY, "discharge": ORANGE, "idle": "#D5DBE5"}
@@ -161,7 +151,6 @@ def fig_battery_day(avg: pd.DataFrame, code: str, unit: str) -> go.Figure:
 
 
 def fig_battery_markets(bat: pd.DataFrame) -> go.Figure:
-    """Annual arbitrage revenue per MW of battery, with payback as label."""
     e = bat.sort_values("revenue", ascending=False)
     fig = go.Figure(go.Bar(
         x=[_name(c) for c in e["market"]], y=e["revenue"] / 1000,
@@ -178,7 +167,6 @@ def fig_battery_markets(bat: pd.DataFrame) -> go.Figure:
 
 
 def fig_curtailment(curt: pd.DataFrame) -> go.Figure:
-    """Share of solar energy produced in zero-price hours: fixed-tilt vs tracker."""
     e = curt.sort_values("share_fixed")
     names = [_name(c) for c in e["market"]]
     fig = go.Figure()
@@ -213,7 +201,6 @@ COST_GROUPS = {
 
 
 def fig_landed_cost(tab: pd.DataFrame) -> go.Figure:
-    """Delivered-and-installed cost of a tracker per Wp, by cost group and market."""
     t = tab.assign(group=tab["step"].map(lambda s: COST_GROUPS[s][0]))
     g = t.groupby(["market", "group"], as_index=False)["cost"].sum()
     totals = g.groupby("market")["cost"].sum().sort_values()
@@ -240,7 +227,6 @@ def fig_landed_cost(tab: pd.DataFrame) -> go.Figure:
 
 
 def fig_timeline(tab: pd.DataFrame, code: str) -> go.Figure:
-    """Gantt chart of the door-to-door journey for one market."""
     t = tab[(tab["market"] == code) & (tab["days"] > 0)].copy()
     colors = [COST_GROUPS[s][1] for s in t["step"]]
     fig = go.Figure(go.Bar(
@@ -258,7 +244,6 @@ def fig_timeline(tab: pd.DataFrame, code: str) -> go.Figure:
 
 
 def fig_diesel(dz: pd.DataFrame) -> go.Figure:
-    """Latest retail diesel price per market, USD per litre."""
     if dz.empty:
         return empty("Diesel data unavailable")
     e = dz.sort_values("usd", ascending=False)
@@ -277,7 +262,6 @@ def fig_diesel(dz: pd.DataFrame) -> go.Figure:
 
 
 def fig_china_share(trade: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
-    """Heatmap: share of each market's imports that come from China, by product (latest year)."""
     if trade.empty:
         return empty("Trade data unavailable")
     year = int(trade["year"].max())
@@ -302,7 +286,6 @@ def fig_china_share(trade: pd.DataFrame, labels: dict[str, str]) -> go.Figure:
 
 
 def fig_design_specs(types: dict, selected: str) -> go.Figure:
-    """Small multiples: motors, posts, steel and maximum slope for every design."""
     metrics = [("drives", "Motors per MWp"), ("piles", "Posts per MWp"), ("steel", "Steel, t per MWp"),
                ("max_slope", "Max slope (%)")]
     codes = list(types)
@@ -327,7 +310,6 @@ def fig_design_specs(types: dict, selected: str) -> go.Figure:
 
 
 def fig_design_fit(cmp: pd.DataFrame, types: dict) -> go.Figure:
-    """Value of each design vs 1P single-row in every market (kUSD per MWp, NPV), best marked."""
     base = cmp[cmp["design"] == "1P-SR"].set_index("market")["npv"]
     c = cmp.assign(delta=cmp["npv"] - cmp["market"].map(base))
     codes = list(types)

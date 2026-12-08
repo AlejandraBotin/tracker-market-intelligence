@@ -1,18 +1,3 @@
-"""Tracker economics on top of live power prices.
-
-The question an investor asks is simple: *in which markets does a tracker pay for itself,
-and by how much?* We answer it with three ingredients:
-
-1. Hourly wholesale prices (live, last 12 months) for each market.
-2. A typical hourly generation profile for a fixed-tilt plant and for a single-axis
-   tracker at a representative site in each market (EU JRC PVGIS, 2018-2020 weather).
-3. A small set of cost assumptions the user can change in the app.
-
-Capture price = generation-weighted average price:
-    capture = sum_h(price_h * gen_h) / sum_h(gen_h)
-A tracker produces more energy (volume effect) and shifts it towards the morning and
-evening shoulders, when prices are higher than at midday (shape effect).
-"""
 from __future__ import annotations
 
 import numpy as np
@@ -24,7 +9,6 @@ UNITS = {"USD": "USD/MWh", "EUR": "EUR/MWh", "local": "local currency/MWh"}
 
 
 def convert(prices: pd.DataFrame, fx: pd.DataFrame, unit: str = "USD") -> pd.DataFrame:
-    """Add `value` (price in the requested unit) plus local date / hour / month columns."""
     df = prices.copy()
     df["date_utc"] = df["ts_utc"].dt.tz_localize(None).dt.normalize()
     if unit in ("USD", "EUR") and not fx.empty:
@@ -51,7 +35,6 @@ def convert(prices: pd.DataFrame, fx: pd.DataFrame, unit: str = "USD") -> pd.Dat
 
 
 def last_days(df: pd.DataFrame, days: int) -> pd.DataFrame:
-    """Keep the last `days` days of every market (relative to each market's latest hour)."""
     keep = []
     for _, g in df.groupby("market"):
         cutoff = g["ts_utc"].max() - pd.Timedelta(days=days)
@@ -60,14 +43,12 @@ def last_days(df: pd.DataFrame, days: int) -> pd.DataFrame:
 
 
 def annual_yield(profiles: pd.DataFrame) -> pd.DataFrame:
-    """Annual specific yield in MWh per MWp (= kWh per kWp) from the month x hour profile."""
     days = pd.Series([31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], index=range(1, 13))
     p = profiles.assign(e=profiles["p"] * profiles["month"].map(days) / 1000)
     return p.groupby(["market", "kind"])["e"].sum().unstack("kind")
 
 
 def capture_prices(conv: pd.DataFrame, profiles: pd.DataFrame) -> pd.DataFrame:
-    """Baseload and solar capture prices (fixed vs tracker) per market."""
     w = profiles.pivot_table(index=["market", "month", "hour"], columns="kind", values="p").reset_index()
     df = conv.merge(w, on=["market", "month", "hour"], how="left").fillna({"fixed": 0, "tracker": 0})
     y = annual_yield(profiles)
@@ -100,7 +81,6 @@ def annuity(rate: float, years: int) -> float:
 
 
 def irr(capex: float, annual: float, years: int) -> float:
-    """IRR of paying `capex` today for `annual` cash flow during `years` (bisection)."""
     if annual <= 0:
         return np.nan
     lo, hi = -0.99, 5.0
@@ -115,18 +95,6 @@ def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premi
                       wacc: float = 7.0, life: int = 30, price_shift: float = 0.0,
                       gain_realised: float = 85.0, gain_factor: float = 1.0,
                       capex_by_market: dict | None = None) -> pd.DataFrame:
-    """Value of choosing a tracker over fixed-tilt, per MWp, for every market.
-
-    capex_premium: extra capex of the tracker in USD/Wp
-    opex_premium:  extra O&M in kUSD per MWp and year
-    wacc:          discount rate in %
-    price_shift:   % shift applied to the whole price curve (scenario)
-    gain_realised: % of the simulated (ideal) tracker energy gain that a real plant achieves,
-                   to account for backtracking, row shading and availability
-    gain_factor:   energy of this tracker design relative to the 1P single-row baseline
-    capex_by_market: optional USD/Wp premium per market (overrides `capex_premium`)
-    Prices are in the unit of `cap` (the app uses USD).
-    """
     k = 1 + price_shift / 100
     r = wacc / 100
     df = cap.copy()
@@ -153,7 +121,6 @@ def tracker_economics(cap: pd.DataFrame, capex_premium: float = 0.04, opex_premi
 
 
 def daily(conv: pd.DataFrame) -> pd.DataFrame:
-    """Daily average price per market (local delivery day)."""
     return (conv.groupby(["market", "local_date"], as_index=False)
                 .agg(value=("value", "mean"), n=("value", "size"))
                 .query("n >= 20")
@@ -161,7 +128,6 @@ def daily(conv: pd.DataFrame) -> pd.DataFrame:
 
 
 def hourly_shape(conv: pd.DataFrame, profiles: pd.DataFrame, market: str) -> pd.DataFrame:
-    """Average price by local hour, with fixed and tracker output for the same months."""
     g = conv[conv["market"] == market]
     price = g.groupby("hour")["value"].mean()
     months = g["month"].unique()
@@ -172,7 +138,6 @@ def hourly_shape(conv: pd.DataFrame, profiles: pd.DataFrame, market: str) -> pd.
 
 
 def latest_snapshot(conv: pd.DataFrame) -> pd.DataFrame:
-    """Latest complete delivery day per market vs its trailing 30-day average."""
     d = daily(conv)
     rows = []
     for code, g in d.groupby("market"):

@@ -1,12 +1,3 @@
-"""ETL: download wholesale power prices, FX, market drivers and solar profiles.
-
-Every price fetcher returns the same tidy table:
-
-    ts_utc (datetime64[ns, UTC], start of the hour) | market | price (local currency / MWh)
-
-so the rest of the application never needs to know where a number came from.
-All sources are public and need no API key.
-"""
 from __future__ import annotations
 
 import io
@@ -24,7 +15,6 @@ TIMEOUT = 60
 
 
 def _get(url: str, params: dict | None = None, retries: int = 3, pause: float = 3.0) -> requests.Response:
-    """GET with a polite retry on rate limits and transient errors."""
     last = None
     for attempt in range(retries):
         try:
@@ -42,7 +32,6 @@ def _get(url: str, params: dict | None = None, retries: int = 3, pause: float = 
 
 
 def _chunks(start: date, end: date, days: int):
-    """Split [start, end] into consecutive windows of at most `days` days."""
     cur = start
     while cur <= end:
         stop = min(cur + timedelta(days=days - 1), end)
@@ -51,7 +40,6 @@ def _chunks(start: date, end: date, days: int):
 
 
 def _to_hourly(df: pd.DataFrame, market: str) -> pd.DataFrame:
-    """Average sub-hourly values (15 or 30 min) to hourly and tag the market."""
     df = df.dropna(subset=["price"]).copy()
     df["ts_utc"] = pd.to_datetime(df["ts_utc"], utc=True).dt.floor("h")
     out = df.groupby("ts_utc", as_index=False)["price"].mean()
@@ -60,7 +48,6 @@ def _to_hourly(df: pd.DataFrame, market: str) -> pd.DataFrame:
 
 
 def fetch_spain(start: date, end: date) -> pd.DataFrame:
-    """Spain: day-ahead spot price from Red Eléctrica's REData API (15-min since Oct-2025)."""
     url = "https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real"
     rows = []
     for lo, hi in _chunks(start, end, 28):
@@ -74,7 +61,6 @@ def fetch_spain(start: date, end: date) -> pd.DataFrame:
 
 
 def fetch_italy(start: date, end: date) -> pd.DataFrame:
-    """Italy: day-ahead price, North bidding zone, from the Energy-Charts API (CC BY 4.0)."""
     url = "https://api.energy-charts.info/price"
     rows = []
     for lo, hi in _chunks(start, end, 31):
@@ -87,7 +73,6 @@ def fetch_italy(start: date, end: date) -> pd.DataFrame:
 
 
 def fetch_us(start: date, end: date) -> pd.DataFrame:
-    """US: CAISO SP15 trading hub, day-ahead LMP (USD/MWh), from the OASIS API (zipped CSV)."""
     url = "https://oasis.caiso.com/oasisapi/SingleZip"
     frames = []
     for lo, hi in _chunks(start, end, 30):
@@ -110,7 +95,6 @@ def fetch_us(start: date, end: date) -> pd.DataFrame:
 
 
 def _oasis(query: str, lo: date, hi: date, extra: dict) -> pd.DataFrame:
-    """One CAISO OASIS report (zipped CSV) for the days lo..hi."""
     params = {"queryname": query, "version": 1, "resultformat": 6,
               "startdatetime": f"{lo:%Y%m%d}T08:00-0000",
               "enddatetime": f"{hi + timedelta(days=1):%Y%m%d}T08:00-0000", **extra}
@@ -129,8 +113,6 @@ def _oasis(query: str, lo: date, hi: date, extra: dict) -> pd.DataFrame:
 
 
 def fetch_caiso_forecasts(start: date, end: date) -> pd.DataFrame:
-    """CAISO day-ahead forecasts for each day, published the day before: total load (daily average
-    MW) and solar and wind output in the SP15 hub (daily average MW)."""
     frames = []
     for lo, hi in _chunks(start, end, 30):
         parts = []
@@ -156,7 +138,6 @@ def fetch_caiso_forecasts(start: date, end: date) -> pd.DataFrame:
 
 
 def fetch_gas(start: date) -> pd.DataFrame:
-    """Daily gas futures closes: Dutch TTF (Europe) and Henry Hub (US), long format."""
     import yfinance as yf
 
     rows = []
@@ -167,8 +148,6 @@ def fetch_gas(start: date) -> pd.DataFrame:
 
 
 def fetch_ons_hydro(start: date) -> pd.DataFrame:
-    """Brazil's daily reservoir storage (% of max), inflows (% of the long-term average) and demand,
-    Northeast and Southeast subsystems, from ONS open data. Long format."""
     base = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/"
     specs = [("ear", "ear_subsistema_di/EAR_DIARIO_SUBSISTEMA_{y}.csv", "ear_data", "ear_verif_subsistema_percentual"),
              ("ena", "ena_subsistema_di/ENA_DIARIO_SUBSISTEMA_{y}.csv", "ena_data", "ena_bruta_regiao_percentualmlt"),
@@ -187,7 +166,6 @@ def fetch_ons_hydro(start: date) -> pd.DataFrame:
 
 
 def fetch_brazil(start: date, end: date) -> pd.DataFrame:
-    """Brazil: semi-hourly marginal cost of operation (CMO), Northeast subsystem, ONS open data."""
     frames = []
     for year in range(start.year, end.year + 1):
         url = f"https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/cmo_tm/CMO_SEMIHORARIO_{year}.csv"
@@ -203,10 +181,6 @@ def fetch_brazil(start: date, end: date) -> pd.DataFrame:
 
 
 def fetch_mexico(start: date, end: date) -> pd.DataFrame:
-    """Mexico: day-ahead (MDA) zonal price for the Aguascalientes load zone, CENACE web service.
-
-    CENACE only serves 7 days per call. `hora` runs 1..24, hour-ending, in local time.
-    """
     base = "https://ws01.cenace.gob.mx:8082/SWPEND/SIM/SIN/MDA/AGUASCALIENTES"
     rows = []
     for lo, hi in _chunks(start, end, 7):
@@ -232,7 +206,6 @@ PRICE_FETCHERS = {
 
 
 def fetch_fx(start: date) -> pd.DataFrame:
-    """ECB reference rates: units of USD, BRL and MXN per 1 EUR (business days)."""
     url = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+BRL+MXN.EUR.SP00.A"
     raw = _get(url, {"format": "csvdata", "startPeriod": str(start)}).text
     df = pd.read_csv(io.StringIO(raw))
@@ -245,7 +218,6 @@ def fetch_fx(start: date) -> pd.DataFrame:
 
 
 def fetch_drivers(start: date) -> pd.DataFrame:
-    """Daily closes for steel, aluminium and listed tracker peers (Yahoo Finance)."""
     import yfinance as yf
 
     data = yf.download(list(DRIVER_TICKERS), start=str(start), progress=False, auto_adjust=True)
@@ -257,11 +229,6 @@ def fetch_drivers(start: date) -> pd.DataFrame:
 
 
 def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataFrame:
-    """Daily weather of a market: wind at 100 m (and a wind-power factor) averaged over its wind
-    points, solar radiation over its solar points and temperature over its demand points.
-
-    `suffix` selects another version of each variable, e.g. "_previous_day1" = the forecast that
-    was published 24 hours earlier."""
     variables = {"wind": "wind_speed_100m", "sun": "shortwave_radiation", "temp": "temperature_2m"}
     daily = None
     for group, var in variables.items():
@@ -286,11 +253,6 @@ def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataF
 
 
 def fetch_weather(code: str, start: date) -> pd.DataFrame:
-    """Observed weather from `start` (ERA5 archive) plus the forecast for the next 9 days.
-
-    The archive is a few days behind, so recent and future days come from the forecast API;
-    where both exist, the observed value wins.
-    """
     today = utc_today()
     frames = []
     archive_end = today - timedelta(days=6)
@@ -305,14 +267,12 @@ def fetch_weather(code: str, start: date) -> pd.DataFrame:
 
 
 def fetch_weather_dayahead(code: str, start: date, end: date) -> pd.DataFrame:
-    """Weather forecast for each day as published the day before (Open-Meteo previous runs)."""
     d1 = _open_meteo("https://previous-runs-api.open-meteo.com/v1/forecast", code,
                      {"start_date": str(start), "end_date": str(end)}, suffix="_previous_day1")
     return d1[["date", "market", "wind", "windcf", "sun", "temp"]].sort_values("date").reset_index(drop=True)
 
 
 def _pvgis(lat: float, lon: float, tracker: bool) -> pd.DataFrame:
-    """Hourly PV output (W per kWp) for 2018-2020 from the EU JRC PVGIS API."""
     params = {
         "lat": lat, "lon": lon, "peakpower": 1, "loss": 14, "pvcalculation": 1,
         "startyear": 2018, "endyear": 2020, "outputformat": "json",
@@ -329,11 +289,6 @@ def _pvgis(lat: float, lon: float, tracker: bool) -> pd.DataFrame:
 
 
 def fetch_solar_profiles() -> pd.DataFrame:
-    """Typical generation profile per market, kind (fixed / tracker), month and local hour.
-
-    Output column `p` is the average output in W per kWp for that month and hour; the
-    annual yield in kWh/kWp is sum over hours x days in the month / 1000.
-    """
     out = []
     for code, m in MARKETS.items():
         for kind in ("fixed", "tracker"):
@@ -353,7 +308,6 @@ LITRES_PER_GALLON = 3.78541
 
 
 def diesel_spain() -> pd.DataFrame:
-    """Average 'Gasóleo A' price over ~11,000 Spanish stations, live (Ministry for Energy)."""
     url = ("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/"
            "PreciosCarburantes/EstacionesTerrestres/")
     from curl_cffi import requests as creq
@@ -366,8 +320,6 @@ def diesel_spain() -> pd.DataFrame:
 
 
 def _get_content(url: str) -> bytes:
-    """Download a file; if the site drops the connection (some government sites block servers
-    in the cloud), retry once like a browser does with curl_cffi."""
     try:
         return _get(url, retries=2).content
     except RuntimeError:
@@ -379,7 +331,6 @@ def _get_content(url: str) -> bytes:
 
 
 def diesel_italy() -> pd.DataFrame:
-    """Average self-service 'Gasolio' price over Italian stations, daily (MIMIT open data)."""
     raw = _get_content("https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv").decode("utf-8", "replace")
     first, body = raw.split("\n", 1)
     df = pd.read_csv(io.StringIO(body), sep="|")
@@ -390,7 +341,6 @@ def diesel_italy() -> pd.DataFrame:
 
 
 def diesel_us() -> pd.DataFrame:
-    """US average retail No.2 diesel, weekly (EIA), converted from USD/gallon to USD/litre."""
     raw = _get("https://www.eia.gov/dnav/pet/hist_xls/EMD_EPD2D_PTE_NUS_DPGw.xls").content
     df = pd.read_excel(io.BytesIO(raw), sheet_name="Data 1", skiprows=2)
     df.columns = ["date", "price"]
@@ -400,7 +350,6 @@ def diesel_us() -> pd.DataFrame:
 
 
 def diesel_brazil() -> pd.DataFrame:
-    """Average 'Diesel S10' price from the ANP weekly survey (last 4 weeks), BRL/litre."""
     url = ("https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/"
            "shpc/qus/ultimas-4-semanas-diesel-gnv.csv")
     df = pd.read_csv(io.BytesIO(_get_content(url)), sep=";", encoding="utf-8-sig", decimal=",")
@@ -414,7 +363,6 @@ def diesel_brazil() -> pd.DataFrame:
 
 
 def diesel_mexico() -> pd.DataFrame:
-    """Average diesel price over ~10,000 Mexican stations reported to the CRE, MXN/litre."""
     import xml.etree.ElementTree as ET
 
     raw = _get("https://publicacionexterna.azurewebsites.net/publicaciones/prices").content
@@ -438,7 +386,6 @@ HS_CODES = {
 
 
 def fetch_china_trade(years=(2022, 2023, 2024)) -> pd.DataFrame:
-    """Imports from China and from the world, by market and product (UN Comtrade, USD)."""
     url = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
     rev = {v: k for k, v in COMTRADE_CODES.items()}
     rows = []

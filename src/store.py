@@ -1,11 +1,3 @@
-"""Storage and update orchestration.
-
-The data lives in small flat files under data/ that are versioned in git, so the
-deployed app always starts with a full year of history even on a fresh container.
-Each update re-downloads the last REFRESH_DAYS days and *replaces* those rows, so
-late revisions are picked up and running it twice is harmless. If one source fails,
-the others are still updated and the error is written to the update log.
-"""
 from __future__ import annotations
 
 import threading
@@ -88,9 +80,6 @@ def load_price_drivers_raw() -> pd.DataFrame:
 
 
 def price_drivers(raw: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Drivers per market and day, as known *before* that day: yesterday's gas close and yesterday's
-    Brazilian hydro data (published the day after), and CAISO's forecasts for the day itself
-    (published the day before). Gaps (weekends) carry the last value."""
     raw = load_price_drivers_raw() if raw is None else raw
     if raw.empty:
         return pd.DataFrame(columns=["date", "market"])
@@ -125,7 +114,6 @@ def save_price_drivers(raw: pd.DataFrame) -> None:
 
 
 def load_models() -> dict:
-    """Forecasts and clusters trained ahead of time (by the daily update), or {} if there are none."""
     import pickle
 
     if not MODELS_FILE.exists():
@@ -158,11 +146,6 @@ def save_weather(weather: pd.DataFrame) -> None:
 
 
 def build_model_history(markets: list[str] | None = None, verbose: bool = True) -> None:
-    """One-off: daily prices (USD) and their intraday shape before the 13-month window, plus the
-    weather of those days, so the forecast can learn from several years instead of one.
-
-    python update_data.py --model-history
-    """
     from . import ml, model
 
     first_live = etl.utc_today() - timedelta(days=HISTORY_DAYS)
@@ -189,7 +172,6 @@ def load_log() -> pd.DataFrame:
 
 
 def _upsert(old: pd.DataFrame, new: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
-    """Append `new` and keep the latest value for every key (idempotent re-runs)."""
     if old.empty:
         out = new
     else:
@@ -203,7 +185,6 @@ def _log(entries: list[dict]) -> None:
 
 
 def _start_date(dates: pd.Series, full: bool):
-    """First day to download: full history, or the last REFRESH_DAYS before the latest row."""
     today = etl.utc_today()
     if full or dates.empty:
         return today - timedelta(days=HISTORY_DAYS)
@@ -220,7 +201,6 @@ def _save_prices(prices: pd.DataFrame) -> None:
 
 def update_all(full: bool = False, markets: list[str] | None = None,
                with_profiles: bool = False, verbose: bool = True) -> list[dict]:
-    """Download what is new from every source. Returns one log entry per source."""
     with _lock:
         run_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         entries = []

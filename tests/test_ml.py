@@ -1,4 +1,3 @@
-"""Tests for the course machine-learning models (regression forecast and K-Means day types)."""
 import numpy as np
 import pandas as pd
 
@@ -6,7 +5,6 @@ from src import ml
 
 
 def _daily(n=200):
-    """Weekly cycle + noise: easy to forecast from lags, hard for the 'same day last week' rule."""
     days = pd.date_range("2026-01-01", periods=n, freq="D")
     rng = np.random.default_rng(123)
     value = 60 + 15 * np.sin(np.arange(n) / 7 * 2 * np.pi) + np.arange(n) * 0.1 + rng.normal(0, 2, n)
@@ -30,7 +28,6 @@ def test_all_course_models_train():
 
 
 def test_weather_is_used_when_it_helps():
-    """A price driven by the wind: the validation step should pick the weather inputs."""
     d = _daily(300)
     rng = np.random.default_rng(7)
     wind = rng.uniform(0, 40, len(d))
@@ -45,7 +42,6 @@ def test_weather_is_used_when_it_helps():
 
 
 def _conv(days=60):
-    """Two kinds of day: half with a deep midday dip, half flat."""
     rows = []
     for d in range(days):
         for h in range(24):
@@ -103,8 +99,6 @@ def test_forecast_uses_yesterday_shape_when_available():
 
 
 def test_test_set_uses_the_day_before_forecast():
-    """With a perfect observed weather and a useless forecast, the test error must be the
-    forecast's: the model cannot see the real weather of the days it predicts."""
     d = _daily(300)
     rng = np.random.default_rng(3)
     wind = rng.uniform(0, 40, len(d))

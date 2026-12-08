@@ -1,18 +1,3 @@
-"""Battery opportunity: price arbitrage and solar curtailment, from the same live prices.
-
-Two questions, explained for non-specialists:
-
-* **Curtailment**: when the wholesale price is zero or negative, a solar plant earns nothing
-  (or pays) for what it produces, so in practice it switches part of the output off. That
-  energy is lost. How much of a plant's energy falls in those hours?
-* **Battery**: a battery charges in the cheapest hours (often those same sunny hours) and sells
-  in the most expensive ones (evening peak). How much does it earn, and how much of the
-  curtailed solar energy could it save?
-
-Simplifications (stated in the app): one full cycle per day, charge in the cheapest hours and
-discharge in the most expensive hours of each day, perfect foresight of day-ahead prices
-(they are published the day before, so this is realistic for day-ahead trading).
-"""
 from __future__ import annotations
 
 import numpy as np
@@ -24,11 +9,6 @@ ZERO = 0.5
 
 
 def daily_arbitrage(conv: pd.DataFrame, duration: int = 4, rte: float = 88.0) -> pd.DataFrame:
-    """Profit per MW of battery for every market and day (USD).
-
-    Charges `duration` MWh in the cheapest hours and sells `duration` x RTE in the priciest.
-    Skips the day (profit 0) when the spread does not cover the losses.
-    """
     rows = []
     for (code, day), g in conv.groupby(["market", "local_date"]):
         v = np.sort(g["value"].to_numpy())
@@ -43,7 +23,6 @@ def daily_arbitrage(conv: pd.DataFrame, duration: int = 4, rte: float = 88.0) ->
 
 def battery_economics(conv: pd.DataFrame, duration: int = 4, rte: float = 88.0, capex: float = 200.0,
                       opex_pct: float = 2.0, life: int = 15, wacc: float = 7.0) -> pd.DataFrame:
-    """Annual revenue, payback, IRR and NPV of a 1 MW battery with `duration` hours."""
     d = daily_arbitrage(conv, duration, rte)
     capex_mw = capex * 1000 * duration
     rows = []
@@ -60,11 +39,6 @@ def battery_economics(conv: pd.DataFrame, duration: int = 4, rte: float = 88.0, 
 
 def curtailment(conv: pd.DataFrame, profiles: pd.DataFrame, ratio: float = 0.25, duration: int = 4,
                 rte: float = 88.0) -> pd.DataFrame:
-    """Solar energy produced in zero-price hours, and how much a co-located battery recovers.
-
-    Everything per MWp of solar and per year. The battery (`ratio` MW per MWp, `duration` h)
-    absorbs up to its capacity of zero-price solar every day and sells it in the evening peak.
-    """
     w = profiles.pivot_table(index=["market", "month", "hour"], columns="kind", values="p").reset_index()
     df = conv.merge(w, on=["market", "month", "hour"], how="left").fillna({"fixed": 0, "tracker": 0})
     cap_mwh = ratio * duration
@@ -90,7 +64,6 @@ def curtailment(conv: pd.DataFrame, profiles: pd.DataFrame, ratio: float = 0.25,
 
 
 def average_day(conv: pd.DataFrame, profiles: pd.DataFrame, market: str, duration: int = 4) -> pd.DataFrame:
-    """Average hourly price, solar output and share of zero-price days, with battery actions."""
     g = conv[conv["market"] == market]
     by_hour = g.groupby("hour").agg(price=("value", "mean"),
                                     zero_share=("value", lambda s: (s <= ZERO).mean()))

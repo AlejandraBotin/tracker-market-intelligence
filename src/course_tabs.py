@@ -1,16 +1,3 @@
-"""The course tabs: Power prices, Tracker value, Price forecast, Types of day, Data & API.
-
-Everything here uses only what is taught in the course repository:
-
-* Dash (2_app_visualizaciones/2_Introduccion_a_Dash.py, 3_Callbacks_componentes_core.py):
-  html.H2/H3/P/Div/Button, dcc.Graph, dcc.Dropdown, dcc.Checklist and @app.callback with
-  Input / Output / State (the "press a button to apply" pattern).
-* Plotly (2_app_visualizaciones/1_Visualizaciones_interactivas.ipynb): see course_charts.py.
-* pandas (1_Introduccion_Python/5_lectura_de_datos.ipynb and exercises): read_csv, groupby,
-  agg, pivot_table, value_counts, describe, shift, sort_values.
-* scikit-learn (1_Introduccion_Python/6_modelos_machine_learning.ipynb): see ml.py.
-* Flask-RESTful and Render (3_despliegue_apps/): see api.py, Procfile and render.yaml.
-"""
 from __future__ import annotations
 
 from dash import Input, Output, State, dcc, html, no_update
@@ -24,7 +11,6 @@ GRAPH = {"displayModeBar": False}
 
 
 def options(values, fmt="{}", labels=None):
-    """Dropdown options from a list of values, as in the course example."""
     return [{"label": labels[v] if labels else fmt.format(v), "value": v} for v in values]
 
 
@@ -186,8 +172,6 @@ K_VALUES = (2, 3, 4, 5, 6)
 
 
 def cached(data, key, fn):
-    """Results trained ahead of time by the daily update; otherwise train now and keep the result
-    until the data changes."""
     ready = getattr(data, "models", None) or {}
     if key in ready:
         return ready[key]
@@ -223,8 +207,6 @@ def elbow_for(data, window: int):
 
 
 def precompute_all(data) -> dict:
-    """Every forecast, model comparison and clustering the app can show, trained in one go so the
-    deployed server only has to read them."""
     out = {}
     for code in MARKET_CODES:
         for key in ml.MODELS:
@@ -238,8 +220,6 @@ def precompute_all(data) -> dict:
 
 
 def warm_up(data) -> None:
-    """Train the forecasts and the clustering in the background when no trained results were
-    shipped with the data, so the tabs open instantly."""
     if getattr(data, "models", None):
         return
     for code in MARKET_CODES:
@@ -258,8 +238,6 @@ def economics_for(data, window, design, capex, opex, wacc, life, shift, realised
 
 
 def register_course_callbacks(app, data):
-    """Attach the callbacks of the course tabs to the Dash app (same idea as register_api)."""
-
     @app.callback(Output("c-daily", "figure"), Output("c-daily-note", "children"),
                   Input("btn-markets", "n_clicks"), Input("version", "data"), Input("unit", "value"),
                   Input("focus", "value"), State("markets", "value"))

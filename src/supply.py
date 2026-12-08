@@ -1,10 +1,3 @@
-"""Door to door: what it costs and how long it takes to bring a tracker from a Chinese factory
-to a working solar plant in each market.
-
-Live inputs: diesel price in each country, aluminium price, exchange rates.
-Assumptions (editable in the app): Chinese steel price, ocean freight level, tariffs.
-All costs are in USD per MWp of tracker.
-"""
 from __future__ import annotations
 
 import math
@@ -18,7 +11,6 @@ STEPS = ["Factory in China", "Truck to Shanghai", "Ocean freight", "Port & custo
 
 
 def diesel_usd(diesel: pd.DataFrame, fx: pd.DataFrame) -> pd.DataFrame:
-    """Latest diesel price per market in local currency and USD per litre."""
     if diesel.empty:
         return pd.DataFrame(columns=["market", "date", "price", "usd"])
     last = diesel.sort_values("date").groupby("market").tail(1).copy()
@@ -33,14 +25,12 @@ def diesel_usd(diesel: pd.DataFrame, fx: pd.DataFrame) -> pd.DataFrame:
 
 
 def ocean_rate(nm: float, freight_index: float = 100) -> float:
-    """USD per 40ft container: a base plus a distance term, scaled by the freight index (%)."""
     return (1200 + 0.2 * nm) * freight_index / 100
 
 
 def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: float | None = None,
                  tariff_pct: float | None = None, freight_index: float = 100,
                  design: str = BASE_DESIGN) -> pd.DataFrame:
-    """Cost (USD/MWp) and duration (days) of every step for one market and tracker design."""
     from .designs import install_delta
 
     s, L, t = SUPPLY[code], LOGISTICS, TRACKER_TYPES[design]
@@ -85,7 +75,6 @@ def door_to_door(code: str, diesel_usd_l: float, alu_usd_t: float, steel_usd_t: 
 def all_markets(diesel_tbl: pd.DataFrame, alu_usd_t: float, steel_usd_t: float | None = None,
                 tariffs: dict | None = None, freight_index: float = 100,
                 design: str = BASE_DESIGN) -> pd.DataFrame:
-    """Door-to-door table for every market (uses the latest diesel price of each)."""
     out = []
     d = diesel_tbl.set_index("market")["usd"] if not diesel_tbl.empty else pd.Series(dtype=float)
     for code in MARKETS:

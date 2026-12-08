@@ -1,4 +1,3 @@
-"""REST API tests with Flask's test client (no network, no running server needed)."""
 import os
 
 os.environ["ENABLE_SCHEDULER"] = "0"

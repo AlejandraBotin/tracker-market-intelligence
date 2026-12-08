@@ -1,18 +1,3 @@
-"""REST API: the same data and models as the dashboard, as JSON.
-
-Built with Flask-RESTful (as in the course example) on top of the Flask server that Dash
-already runs, so the API is deployed at the same URL as the app:
-
-    GET /api                              list of endpoints
-    GET /api/markets                      markets, price zones, currencies and sources
-    GET /api/prices/<market>              hourly prices        ?days=2&unit=USD|EUR|local
-    GET /api/prices/<market>/daily        daily averages       ?days=30&unit=USD
-    GET /api/forecast/<market>            7-day price forecast + test error ?model=linear|elasticnet|forest
-    GET /api/economics                    tracker value per market
-                                          ?design=1P-SR&window=365&capex=4&opex=1.5&wacc=7&life=30
-    GET /api/battery/<market>             battery and curtailment ?window=365&duration=4&capex=200&rte=88
-    GET /api/status                       last update of every data source
-"""
 from __future__ import annotations
 
 import json
@@ -26,7 +11,6 @@ from .config import BATTERY, DEFAULTS, DESIGN_CODES, MARKETS, TRACKER_TYPES
 
 
 def _records(df: pd.DataFrame) -> list[dict]:
-    """DataFrame -> JSON-safe list of dicts (numpy types and timestamps converted)."""
     return json.loads(df.to_json(orient="records", date_format="iso"))
 
 
@@ -37,8 +21,19 @@ def _check_market(code: str) -> str:
     return code
 
 
+ENDPOINTS = [
+    "GET /api                         list of endpoints",
+    "GET /api/markets                 markets, price zones, currencies and sources",
+    "GET /api/prices/<market>         hourly prices ?days=2&unit=USD|EUR|local",
+    "GET /api/prices/<market>/daily   daily averages ?days=30&unit=USD",
+    "GET /api/forecast/<market>       7-day forecast and test error ?model=linear|elasticnet|forest",
+    "GET /api/economics               tracker value per market ?design=1P-SR&window=365&capex=4",
+    "GET /api/battery/<market>        battery and curtailment ?window=365&duration=4",
+    "GET /api/status                  last update of every data source",
+]
+
+
 def register_api(server, data) -> Api:
-    """Attach the REST resources to the Flask `server`; `data` is the app's data cache."""
     api = Api(server)
 
     prices_args = reqparse.RequestParser()
@@ -68,7 +63,7 @@ def register_api(server, data) -> Api:
     class Index(Resource):
         def get(self):
             return {"name": "Tracker Market Intelligence API",
-                    "endpoints": [l.strip() for l in __doc__.split("\n") if l.strip().startswith("GET")]}
+                    "endpoints": ENDPOINTS}
 
     class Markets(Resource):
         def get(self):

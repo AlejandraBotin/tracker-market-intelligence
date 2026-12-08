@@ -1,4 +1,3 @@
-"""Smoke test: the app imports and every callback returns without errors on the stored data."""
 import os
 
 os.environ["ENABLE_SCHEDULER"] = "0"
@@ -8,7 +7,6 @@ from src.config import DEFAULTS, MARKET_CODES
 
 
 def _callback(output_id):
-    """The Python function behind the callback that writes `output_id`."""
     for key, cb in dash_app.app.callback_map.items():
         if output_id in key:
             return cb["callback"].__wrapped__

@@ -1,4 +1,3 @@
-"""Unit tests for the tracker economics: no network needed."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,7 +6,6 @@ from src import model
 
 
 def _profiles(market="ES"):
-    """Toy profiles: fixed produces 10-14h, tracker 8-16h with the same peak."""
     rows = []
     for month in range(1, 13):
         for hour in range(24):
@@ -18,7 +16,6 @@ def _profiles(market="ES"):
 
 
 def _prices(market="ES", days=30):
-    """Duck curve: cheap at midday (10-14h), expensive in the shoulders."""
     ts = pd.date_range("2026-06-01", periods=24 * days, freq="h", tz="UTC")
     local = ts.tz_convert("Europe/Madrid")
     price = np.where((local.hour >= 10) & (local.hour <= 14), 20.0, 100.0)

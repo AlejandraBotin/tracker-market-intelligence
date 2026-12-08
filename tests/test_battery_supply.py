@@ -1,4 +1,3 @@
-"""Tests for the battery / curtailment model and the door-to-door cost model."""
 import numpy as np
 import pandas as pd
 import pytest

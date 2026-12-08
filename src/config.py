@@ -1,8 +1,3 @@
-"""Static configuration: markets, data sources, brand colours and model defaults.
-
-Everything that describes *what* we look at lives here, so the ETL, the model and
-the charts never hard-code a country, a colour or a URL.
-"""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,4 +1,3 @@
-"""Tests for the four tracker designs."""
 import pandas as pd
 import pytest
 

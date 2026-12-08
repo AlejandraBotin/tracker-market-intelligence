@@ -1,18 +1,3 @@
-"""Machine learning on the live prices, with the scikit-learn tools seen in the course.
-
-Course reference: 1_Introduccion_Python/6_modelos_machine_learning.ipynb
-
-    datos -> limpieza (pandas) -> modelo (sklearn) -> predicción/score -> visualización / Dash
-
-1. Regression (supervised): forecast the next day's average price from past prices, yesterday's
-   intraday shape, the calendar and the weather of that day. X/y -> train_test_split -> fit -> regression metrics
-   on train and test (RMSE, MAE, MAPE, R²), compared with a naive benchmark (yesterday's price).
-   Hyper-parameters are chosen on a validation set cut from the training days, so the test
-   days are only used once, at the end.
-2. Clustering (unsupervised): K-Means on the 24-hour price profile of every day, to find
-   "types of day" (deep solar dip, flat day...). Number of groups chosen with the elbow
-   method (inertia) and the silhouette score.
-"""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -70,11 +55,6 @@ FEATURE_GROUPS = {
 
 
 def build_model(key: str, param=None):
-    """The three regressors of the course notebooks, with the course's random_state.
-
-    ElasticNet penalises the size of the coefficients, so the inputs are put on the same
-    scale first (StandardScaler inside a Pipeline, as in the course).
-    """
     if key == "linear":
         return LinearRegression()
     if key == "elasticnet":
@@ -88,7 +68,6 @@ def build_model(key: str, param=None):
 
 
 def regression_report(y_true, y_hat) -> dict:
-    """Same four metrics as `regression_report` in the course notebook."""
     return {
         "rmse": float(np.sqrt(mean_squared_error(y_true, y_hat))),
         "mae": float(mean_absolute_error(y_true, y_hat)),
@@ -98,7 +77,6 @@ def regression_report(y_true, y_hat) -> dict:
 
 
 def day_table(conv: pd.DataFrame) -> pd.DataFrame:
-    """One row per market and day: average price and its intraday shape (pivot_table by hour)."""
     pv = conv.pivot_table(index=["market", "local_date"], columns="hour", values="value", aggfunc="mean")
     out = pd.DataFrame({"value": pv.mean(axis=1), "mid": pv.loc[:, 11:15].mean(axis=1),
                         "eve": pv.loc[:, 19:22].mean(axis=1), "pmax": pv.max(axis=1), "pmin": pv.min(axis=1),
@@ -108,7 +86,6 @@ def day_table(conv: pd.DataFrame) -> pd.DataFrame:
 
 
 def model_days(conv: pd.DataFrame, history: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Live days plus, where downloaded, the older days kept only to train the forecast."""
     live = day_table(conv)
     if history is None or history.empty:
         return live
@@ -118,9 +95,6 @@ def model_days(conv: pd.DataFrame, history: pd.DataFrame | None = None) -> pd.Da
 
 
 def _weather_features(df: pd.DataFrame, target: dict[str, pd.Series]) -> None:
-    """Weather inputs for each day: `target` is that day's weather (observed or forecast); the
-    comparison with the day before and with last week always uses observed weather, because those
-    days have already happened when the forecast is made."""
     for c in WEATHER_VARS:
         obs = df[f"{c}_obs"]
         df[c] = target[c]
@@ -131,7 +105,6 @@ def _weather_features(df: pd.DataFrame, target: dict[str, pd.Series]) -> None:
 
 
 def holiday_flags(dates: pd.Series, market: str | None) -> pd.Series:
-    """1 on national holidays of the market (they lower demand and prices), else 0."""
     if market not in HOLIDAY_COUNTRY:
         return pd.Series(0, index=dates.index)
     import holidays
@@ -143,7 +116,6 @@ def holiday_flags(dates: pd.Series, market: str | None) -> pd.Series:
 
 
 def driver_columns(drivers: pd.DataFrame | None) -> list[str]:
-    """Names of the market's extra drivers (gas, reservoirs, demand forecasts...)."""
     if drivers is None or drivers.empty:
         return []
     return [c for c in drivers.columns if c not in ("date", "market") and drivers[c].notna().any()]
@@ -152,9 +124,6 @@ def driver_columns(drivers: pd.DataFrame | None) -> list[str]:
 def add_features(s: pd.DataFrame, weather: pd.DataFrame | None = None,
                  dayahead: pd.DataFrame | None = None, market: str | None = None,
                  drivers: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Columns known before the day starts: past prices (shift), yesterday's shape, calendar and
-    holidays, that day's weather (observed; the forecast published the day before is kept
-    alongside) and the market's drivers (already lagged or published the day before)."""
     df = s.copy()
     v = df["value"]
     for k in PRICE_LAGS:
@@ -189,11 +158,6 @@ def add_features(s: pd.DataFrame, weather: pd.DataFrame | None = None,
 
 
 def with_dayahead_weather(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
-    """The same days, but with the weather *forecast published the day before* instead of the
-    observed weather: what a trader actually knows when tomorrow's price is set.
-
-    Returns the new table and a mask of the days with no such forecast (they keep the observed
-    weather; it only happens before February 2024)."""
     out = df.copy()
     if f"{WEATHER_VARS[0]}_d1" not in out.columns:
         return out, pd.Series(True, index=out.index)
@@ -203,12 +167,6 @@ def with_dayahead_weather(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
 
 
 def to_xy(df: pd.DataFrame, features: list[str]):
-    """X and y relative to the average of the last 7 days.
-
-    The model learns how much a day differs from last week (wind, weekend, a cold spell) rather
-    than the price level itself, which moves with gas prices and seasons. This matters most for
-    the random forest, which cannot predict outside the range of prices it was trained on.
-    """
     base = df["mean7"]
     X = df[features].copy()
     for c in features:
@@ -218,7 +176,6 @@ def to_xy(df: pd.DataFrame, features: list[str]):
 
 
 def market_series(daily: pd.DataFrame, market: str) -> pd.DataFrame:
-    """Daily average price of one market (and its intraday shape when available), oldest first."""
     cols = ["local_date", "value"] + [c for c in SHAPE_COLS if c in daily.columns]
     s = daily[daily["market"] == market][cols]
     return s.sort_values("local_date").reset_index(drop=True)
@@ -232,7 +189,6 @@ def market_weather(weather: pd.DataFrame | None, market: str) -> pd.DataFrame | 
 
 
 def recency_weights(n: int, half_life: float | None) -> np.ndarray | None:
-    """Weight of each training day, oldest first: 1 for the newest, 0.5 `half_life` days earlier."""
     if not half_life:
         return None
     age = np.arange(n)[::-1]
@@ -240,7 +196,6 @@ def recency_weights(n: int, half_life: float | None) -> np.ndarray | None:
 
 
 def fit(key: str, param, X: pd.DataFrame, y: pd.Series, half_life: float | None = None):
-    """Fit a model; with `half_life`, recent days weigh more (sample_weight)."""
     m = build_model(key, param)
     wts = recency_weights(len(X), half_life)
     if wts is None:
@@ -252,12 +207,6 @@ def fit(key: str, param, X: pd.DataFrame, y: pd.Series, half_life: float | None 
 
 def tune(key: str, X_obs: pd.DataFrame, X_eval: pd.DataFrame, y_train: pd.Series,
          feature_sets: dict[str, list[str]]):
-    """Pick the inputs and the hyper-parameter with the lowest RMSE on a validation set.
-
-    The validation set is the last 20% of the *training* days (train_test_split again, without
-    shuffling), so the test days are not touched until the final evaluation. The model learns
-    from the observed weather (X_obs) and is judged with the day-before forecast (X_eval).
-    """
     idx_fit, idx_val = train_test_split(X_obs.index, test_size=0.2, shuffle=False)
     y_fit, y_val = y_train.loc[idx_fit], y_train.loc[idx_val]
     scores = {}
@@ -274,12 +223,6 @@ def tune(key: str, X_obs: pd.DataFrame, X_eval: pd.DataFrame, y_train: pd.Series
 def train_forecast(daily: pd.DataFrame, market: str, key: str = "linear", weather: pd.DataFrame | None = None,
                    dayahead: pd.DataFrame | None = None, test_days: int = TEST_DAYS, horizon: int = 7,
                    drivers: pd.DataFrame | None = None) -> dict:
-    """Train one model, evaluate it on the most recent days and forecast the next `horizon` days.
-
-    train_test_split with shuffle=False: the test set is the latest `test_days` days, so the model
-    never learns from the future it is evaluated on. Training uses the observed weather; validation
-    and test use the weather forecast published the day before, as in real use.
-    """
     s = market_series(daily, market)
     w = market_weather(weather, market)
     d1 = market_weather(dayahead, market) if w is not None else None
@@ -346,7 +289,6 @@ def train_forecast(daily: pd.DataFrame, market: str, key: str = "linear", weathe
 
 def compare_models(daily: pd.DataFrame, market: str, weather: pd.DataFrame | None = None,
                    dayahead: pd.DataFrame | None = None, drivers: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Train and test every model on the same split (plus the naive benchmark)."""
     rows = []
     res = None
     for key in MODELS:
@@ -358,18 +300,12 @@ def compare_models(daily: pd.DataFrame, market: str, weather: pd.DataFrame | Non
 
 
 def day_profiles(conv: pd.DataFrame) -> pd.DataFrame:
-    """One row per market and day, 24 columns: price at each local hour minus that day's average.
-
-    Subtracting the daily average keeps the *shape* of the day (cheap midday, evening peak),
-    which is what matters for a tracker, and removes the general price level.
-    """
     pv = conv.pivot_table(index=["market", "local_date"], columns="hour", values="value", aggfunc="mean")
     pv = pv.dropna()
     return (pv.T - pv.mean(axis=1)).T
 
 
 def elbow(X: np.ndarray, k_max: int = 8) -> pd.DataFrame:
-    """Elbow method: K-Means inertia for k = 1..k_max (course notebook, section 6.3)."""
     rows = []
     for k in range(1, k_max + 1):
         model = KMeans(n_clusters=k, random_state=SEED, n_init=10)
@@ -379,7 +315,6 @@ def elbow(X: np.ndarray, k_max: int = 8) -> pd.DataFrame:
 
 
 def silhouettes(X: np.ndarray, k_max: int = 8) -> pd.DataFrame:
-    """Silhouette score for k = 2..k_max (course notebook, section 6.4)."""
     rows = []
     for k in range(2, k_max + 1):
         labels = KMeans(n_clusters=k, random_state=SEED, n_init=10).fit_predict(X)
@@ -388,7 +323,6 @@ def silhouettes(X: np.ndarray, k_max: int = 8) -> pd.DataFrame:
 
 
 def describe_profile(c: pd.Series) -> tuple[str, float, float]:
-    """Plain-language name of a cluster centre (USD/MWh relative to the day's average)."""
     midday = c.loc[11:15].mean()
     evening = c.loc[18:21].mean()
     if midday < -60:
@@ -405,10 +339,6 @@ def describe_profile(c: pd.Series) -> tuple[str, float, float]:
 
 
 def cluster_days(conv: pd.DataFrame, k: int = 4) -> dict:
-    """Group every day of every market into k types of day with K-Means.
-
-    Clusters are sorted from the deepest midday dip to the flattest, and named A, B, C...
-    """
     prof = day_profiles(conv)
     X = prof.to_numpy()
     kmeans = KMeans(n_clusters=k, random_state=SEED, n_init=10)

@@ -1,4 +1,3 @@
-"""Small layout helpers shared by every tab (plain Dash html components + CSS classes)."""
 from __future__ import annotations
 
 import pandas as pd
@@ -11,7 +10,6 @@ APP_TZ = "Europe/Madrid"
 
 
 def madrid(ts, fmt: str = "%d %b %Y, %H:%M") -> str:
-    """Format any timestamp (stored in UTC) in Madrid time, e.g. '28 Nov 2026, 15:30 CET'."""
     t = pd.to_datetime(ts, utc=True).tz_convert(APP_TZ)
     return f"{t.strftime(fmt)} {t.tzname()}"
 

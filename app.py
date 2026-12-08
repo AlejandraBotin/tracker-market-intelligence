@@ -1,15 +1,3 @@
-"""Tracker Market Intelligence: live power-market evidence for the solar tracker investment case.
-
-Tabs
-* Investment case (this file): the showcase. Animations, diagrams, supply chain and batteries,
-  taken from a work project to explain a complex industry, plus results of the course models.
-* Power prices, Tracker value, Price forecast, Types of day, Data & API (src/course_tabs.py):
-  built only with the methods of the course repository.
-
-Run locally:   python app.py          -> http://127.0.0.1:8050
-Production:    gunicorn app:server    (see Procfile / render.yaml)
-REST API:      /api on the same server (see src/api.py)
-"""
 from __future__ import annotations
 
 import json
@@ -34,7 +22,6 @@ from src.ui import card, fmt_money, madrid, section_title, unit_label
 
 
 class Cache:
-    """Loads the flat files once and recomputes derived tables only when the data changes."""
 
     def __init__(self):
         self.version = 0
@@ -77,7 +64,6 @@ BACKGROUND = threading.Lock()
 
 
 def run_update():
-    """Incremental download in a background thread, swap the cache, then retrain the models."""
     if DATA.updating or not BACKGROUND.acquire(blocking=False):
         return
     DATA.updating = True
@@ -93,14 +79,11 @@ def run_update():
 
 
 def warm_up_models():
-    """Train every market's models in the background so the tabs open straight away."""
     with BACKGROUND:
         warm_up(DATA)
 
 
 def start_scheduler():
-    """Refresh every 3 hours. At start-up only train the models, unless the data is more than a day
-    old (the daily GitHub Action keeps the snapshot in the repository fresh)."""
     from apscheduler.schedulers.background import BackgroundScheduler
 
     sched = BackgroundScheduler(timezone="UTC", daemon=True)
@@ -119,15 +102,10 @@ def capture(window_days: int) -> pd.DataFrame:
 
 def economics(window_days: int, capex: float, opex: float, wacc: float, life: int, shift: float,
               realised: float = DEFAULTS["gain_realised"], design: str = BASE_DESIGN):
-    """Tracker economics in USD (markets comparable) for the chosen tracker design.
-
-    `capex` is the premium of the 1P single-row baseline; other designs adjust it per market.
-    """
     return designs.economics(capture(window_days), design, capex, opex, wacc, life, shift, realised)
 
 
 def anim(name: str, data: dict, cls: str = "") -> html.Iframe:
-    """Embed one of the animated scenes in assets/anim, passing it live data in the URL."""
     src = app.get_asset_url(f"anim/{name}.html") + "?d=" + quote(json.dumps(data, separators=(",", ":")))
     return html.Iframe(src=src, className=f"anim {cls}".strip(), title=name)
 
@@ -363,7 +341,6 @@ app.layout = html.Div([
 @app.callback(Output("ctl-unit", "style"), Output("ctl-window", "style"), Output("ctl-design", "style"),
               Output("ctl-focus", "style"), Output("controls", "style"), Input("tabs", "value"))
 def show_controls(tab):
-    """Each tab shows only the selectors that change what it displays."""
     used = CONTROLS_BY_TAB.get(tab, [])
     hide = {"display": "none"}
     styles = [None if c in used else hide for c in ("unit", "window", "design", "focus")]
@@ -374,7 +351,6 @@ def show_controls(tab):
               Output("btn-refresh", "children"), Output("clock", "children"),
               Input("tick", "n_intervals"), Input("btn-refresh", "n_clicks"), State("version", "data"))
 def poll(_, clicks, current):
-    """Every minute: has the background update produced new data? Also handles 'Refresh now'."""
     if callback_context.triggered_id == "btn-refresh" and clicks and not DATA.updating:
         threading.Thread(target=run_update, daemon=True).start()
     label = "Updating…" if DATA.updating else "Refresh now"
@@ -673,7 +649,6 @@ for _sid, _fmt in [("bat-capex", "${:d}/kWh"), ("bat-rte", "{:d}%"), ("sc-steel"
               Output("hl-km-note", "children"),
               Input("version", "data"), Input("tabs", "value"), Input("focus", "value"), Input("window", "value"))
 def course_highlights(_, tab="overview", focus="ES", window=365):
-    """Reuse the course models (linear regression, K-Means) on the investment case."""
     if tab != "overview":
         return (no_update,) * 4
     fc = forecast_for(DATA, focus, "linear")
