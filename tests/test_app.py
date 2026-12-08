@@ -68,3 +68,21 @@ def test_failed_source_keeps_last_data():
     store._keep_last(record, "weather_IT", pd.Series([], dtype="datetime64[ns]"), RuntimeError("HTTP 429"))
     assert rows[0][1] == "stale" and "05 Jan 2026" in rows[0][3]
     assert rows[1][1] == "error"
+
+
+def test_weather_uses_second_host_when_first_is_busy(monkeypatch):
+    import pandas as pd
+    from src import etl
+    used = []
+
+    def fake(url, code, params, suffix="", retries=3):
+        used.append(url)
+        if url == etl.FORECAST_HOSTS[0]:
+            raise RuntimeError("HTTP 429")
+        days = pd.date_range(params["start_date"], params["end_date"])
+        return pd.DataFrame({"date": days, "wind": 1.0, "windcf": 0.1, "sun": 100.0, "temp": 15.0, "market": code})
+
+    monkeypatch.setattr(etl, "_open_meteo", fake)
+    out = etl.fetch_weather("ES", etl.utc_today())
+    assert used == list(etl.FORECAST_HOSTS)
+    assert len(out) == 24 and (out["kind"] == "forecast").sum() == 9

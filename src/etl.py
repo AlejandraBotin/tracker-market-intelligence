@@ -228,14 +228,14 @@ def fetch_drivers(start: date) -> pd.DataFrame:
     return long[long["ticker"].isin(DRIVER_TICKERS)].reset_index(drop=True)
 
 
-def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataFrame:
+def _open_meteo(url: str, code: str, params: dict, suffix: str = "", retries: int = 3) -> pd.DataFrame:
     variables = {"wind": "wind_speed_100m", "sun": "shortwave_radiation", "temp": "temperature_2m"}
     daily = None
     for group, var in variables.items():
         pts = WEATHER_POINTS[code][group]
         js = _get(url, {**params, "latitude": ",".join(str(p[0]) for p in pts),
                         "longitude": ",".join(str(p[1]) for p in pts),
-                        "hourly": var + suffix, "timezone": MARKETS[code]["tz"]}).json()
+                        "hourly": var + suffix, "timezone": MARKETS[code]["tz"]}, retries=retries).json()
         js = js if isinstance(js, list) else [js]
         hourly = pd.concat([pd.DataFrame(x["hourly"]) for x in js], ignore_index=True)
         hourly = hourly.rename(columns={var + suffix: var})
@@ -252,6 +252,9 @@ def _open_meteo(url: str, code: str, params: dict, suffix: str = "") -> pd.DataF
     return daily
 
 
+FORECAST_HOSTS = ("https://api.open-meteo.com/v1/forecast", "https://previous-runs-api.open-meteo.com/v1/forecast")
+
+
 def fetch_weather(code: str, start: date) -> pd.DataFrame:
     today = utc_today()
     frames = []
@@ -260,7 +263,11 @@ def fetch_weather(code: str, start: date) -> pd.DataFrame:
         obs = _open_meteo("https://archive-api.open-meteo.com/v1/archive", code,
                           {"start_date": str(start), "end_date": str(archive_end)})
         frames.append(obs.assign(kind="observed"))
-    fc = _open_meteo("https://api.open-meteo.com/v1/forecast", code, {"past_days": 14, "forecast_days": 10})
+    window = {"start_date": str(today - timedelta(days=14)), "end_date": str(today + timedelta(days=9))}
+    try:
+        fc = _open_meteo(FORECAST_HOSTS[0], code, window, retries=2)
+    except RuntimeError:
+        fc = _open_meteo(FORECAST_HOSTS[1], code, window)
     frames.append(fc.assign(kind=["forecast" if d.date() > today else "observed" for d in fc["date"]]))
     out = pd.concat(frames, ignore_index=True).drop_duplicates(["market", "date"], keep="first")
     return out[["date", "market", "wind", "windcf", "sun", "temp", "kind"]].sort_values("date").reset_index(drop=True)
