@@ -113,23 +113,6 @@ Each day becomes 24 numbers (price at each hour minus the day's average) and **K
 
 ---
 
-## 📊 Forecast results
-
-Test set: the last 75 days. Best of the three models in each market.
-
-| Market | Best model | R² | RMSE ($/MWh) | "Tomorrow = today" RMSE |
-|---|---|---|---|---|
-| 🇪🇸 Spain | Linear regression | **0.71** | 29.6 | 51.5 |
-| 🇮🇹 Italy | Linear regression | **0.74** | 17.9 | 25.8 |
-| 🇺🇸 United States | Random forest | **0.75** | 5.1 | 8.2 |
-| 🇧🇷 Brazil | Random forest | 0.28 | 10.1 | 12.1 |
-| 🇲🇽 Mexico | ElasticNet | 0.38 | 20.7 | 25.1 |
-
-💬 Brazil and Mexico stay lower: a handful of price spikes (outages, grid congestion) explain most of their error,
-and no public daily data can see them coming.
-
----
-
 ## 📡 Data
 
 | What | Source | How often |
